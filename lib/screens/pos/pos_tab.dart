@@ -710,35 +710,49 @@ class PosTabState extends State<PosTab> {
                                 crossAxisCount: 2,
                                 crossAxisSpacing: 10,
                                 mainAxisSpacing: 10,
-                                childAspectRatio: 0.78,
+                                mainAxisExtent: 210,
                               ),
                               itemCount: filteredProducts.length,
                               itemBuilder: (context, index) {
                                 final p = filteredProducts[index];
+                                final pid = asInt(p['id']);
                                 final stock = asDouble(p['stock_quantity']);
                                 final allowSub = asBool(p['allow_sub_unit_sale']) &&
                                     asString(p['sub_unit_name']).isNotEmpty;
                                 final baseLabel = asString(p['base_unit_label'], 'Unit');
                                 final subLabel = asString(p['sub_unit_name'], 'Sub');
-                                final inBillBase = _billLines['${asInt(p['id'])}_base'];
+                                final discPerItem = asDouble(p['discount_per_item']);
+                                final inBillBase = _billLines['${pid}_base'];
+                                final inBillSub = _billLines['${pid}_sub'];
+                                final isInBill = inBillBase != null || inBillSub != null;
 
                                 return BeeCard(
-                                  padding: const EdgeInsets.all(11),
-                                  borderColor: inBillBase != null ? BeeColors.honey : BeeColors.border,
+                                  padding: const EdgeInsets.all(12),
+                                  borderRadius: 16,
+                                  borderColor: isInBill ? BeeColors.honey : BeeColors.border,
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Row(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          BeeNetworkAvatar(
-                                            imageUrl: p['image']?.toString(),
-                                            fallbackText: asString(p['name']),
-                                            size: 38,
-                                            radius: 10,
+                                          Container(
+                                            padding: const EdgeInsets.all(3),
+                                            decoration: BoxDecoration(
+                                              color: BeeColors.surface,
+                                              borderRadius: BorderRadius.circular(11),
+                                              border: Border.all(color: BeeColors.lightGrey),
+                                            ),
+                                            child: BeeNetworkAvatar(
+                                              imageUrl: p['image']?.toString(),
+                                              fallbackText: asString(p['name']),
+                                              size: 38,
+                                              radius: 8,
+                                            ),
                                           ),
                                           const Spacer(),
                                           Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                             decoration: BoxDecoration(
                                               color: stock > 0 ? BeeColors.emeraldSoft : BeeColors.roseSoft,
                                               borderRadius: BorderRadius.circular(8),
@@ -746,7 +760,7 @@ class PosTabState extends State<PosTab> {
                                             child: Text(
                                               'Qty: ${formatQty(stock)}',
                                               style: BeeTypography.body(
-                                                size: 10,
+                                                size: 10.5,
                                                 weight: FontWeight.w700,
                                                 color: stock > 0 ? BeeColors.emerald : BeeColors.rose,
                                               ),
@@ -758,22 +772,47 @@ class PosTabState extends State<PosTab> {
                                       if (asString(p['product_code']).isNotEmpty)
                                         Text(
                                           asString(p['product_code']),
-                                          style: BeeTypography.heading(size: 10, color: BeeColors.honeyDark),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: BeeTypography.heading(
+                                            size: 10,
+                                            color: BeeColors.honeyDark,
+                                            letterSpacing: 0.4,
+                                          ),
                                         ),
                                       Text(
                                         asString(p['name']),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
-                                        style: BeeTypography.heading(size: 13.5, height: 1.2),
+                                        style: BeeTypography.heading(size: 13.5, height: 1.18),
                                       ),
                                       const Spacer(),
-                                      Text(
-                                        formatLkr(asDouble(p['retail_price'])),
-                                        style: BeeTypography.heading(size: 14.5, color: BeeColors.navy),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              formatLkr(asDouble(p['retail_price'])),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: BeeTypography.heading(size: 15, color: BeeColors.navy),
+                                            ),
+                                          ),
+                                          if (discPerItem > 0)
+                                            Text(
+                                              '-${formatQty(discPerItem)}',
+                                              style: BeeTypography.body(
+                                                size: 10.5,
+                                                weight: FontWeight.w700,
+                                                color: BeeColors.emerald,
+                                              ),
+                                            ),
+                                        ],
                                       ),
                                       if (allowSub)
                                         Text(
                                           '${formatLkr(asDouble(p['sub_unit_retail_price']))} / $subLabel',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: BeeTypography.body(
                                             size: 10.5,
                                             weight: FontWeight.w600,
@@ -784,33 +823,57 @@ class PosTabState extends State<PosTab> {
                                       Row(
                                         children: [
                                           Expanded(
-                                            child: ElevatedButton(
-                                              onPressed: stock > 0
-                                                  ? () => _addToBill(p, subUnit: false)
-                                                  : null,
-                                              style: ElevatedButton.styleFrom(
-                                                padding: const EdgeInsets.symmetric(vertical: 7),
-                                                minimumSize: Size.zero,
-                                                textStyle: BeeTypography.heading(size: 11.5),
+                                            child: SizedBox(
+                                              height: 38,
+                                              child: ElevatedButton(
+                                                onPressed: stock > 0
+                                                    ? () => _addToBill(p, subUnit: false)
+                                                    : null,
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: BeeColors.navy,
+                                                  foregroundColor: Colors.white,
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius: BorderRadius.circular(11),
+                                                  ),
+                                                  textStyle: BeeTypography.heading(size: 12.5),
+                                                ),
+                                                child: Text(
+                                                  allowSub
+                                                      ? '+ $baseLabel'
+                                                      : (inBillBase != null
+                                                          ? '+ Add (${formatQty(inBillBase.quantity)})'
+                                                          : '+ Add'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
                                               ),
-                                              child: Text(allowSub ? '+ $baseLabel' : '+ Add'),
                                             ),
                                           ),
                                           if (allowSub) ...[
                                             const SizedBox(width: 6),
                                             Expanded(
-                                              child: ElevatedButton(
-                                                onPressed: stock > 0
-                                                    ? () => _addToBill(p, subUnit: true)
-                                                    : null,
-                                                style: ElevatedButton.styleFrom(
-                                                  backgroundColor: BeeColors.honey,
-                                                  foregroundColor: BeeColors.navyDark,
-                                                  padding: const EdgeInsets.symmetric(vertical: 7),
-                                                  minimumSize: Size.zero,
-                                                  textStyle: BeeTypography.heading(size: 11.5),
+                                              child: SizedBox(
+                                                height: 38,
+                                                child: ElevatedButton(
+                                                  onPressed: stock > 0
+                                                      ? () => _addToBill(p, subUnit: true)
+                                                      : null,
+                                                  style: ElevatedButton.styleFrom(
+                                                    backgroundColor: BeeColors.honey,
+                                                    foregroundColor: BeeColors.navyDark,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius: BorderRadius.circular(11),
+                                                    ),
+                                                    textStyle: BeeTypography.heading(size: 12),
+                                                  ),
+                                                  child: Text(
+                                                    '+ $subLabel',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
                                                 ),
-                                                child: Text('+ $subLabel'),
                                               ),
                                             ),
                                           ],
