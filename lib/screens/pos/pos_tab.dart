@@ -1,0 +1,1012 @@
+import 'package:flutter/material.dart';
+
+import '../../core/api/bee2bix_api.dart';
+import '../../core/theme/bee2bix_theme.dart';
+import '../../core/utils/formatters.dart';
+import '../../widgets/bee2bix_widgets.dart';
+
+class _PosCartLine {
+  _PosCartLine({
+    required this.product,
+    required this.soldAsSubUnit,
+    required this.quantity,
+    required this.unitPrice,
+    required this.discountPerUnit,
+  });
+
+  final Map<String, dynamic> product;
+  final bool soldAsSubUnit;
+  double quantity;
+  double unitPrice;
+  double discountPerUnit;
+
+  String get key => '${asInt(product['id'])}_${soldAsSubUnit ? 'sub' : 'base'}';
+  String get unitLabel => soldAsSubUnit
+      ? asString(product['sub_unit_name'], 'Sub')
+      : asString(product['base_unit_label'], 'Unit');
+
+  double get lineDiscount => discountPerUnit * quantity;
+  double get lineTotal => ((unitPrice - discountPerUnit) * quantity).clamp(0, double.infinity);
+}
+
+class PosTab extends StatefulWidget {
+  const PosTab({super.key, required this.onSaleCompleted});
+
+  final VoidCallback onSaleCompleted;
+
+  @override
+  State<PosTab> createState() => PosTabState();
+}
+
+class PosTabState extends State<PosTab> {
+  int _mode = 0; // 0 = Billing, 1 = Sales History & Lookup
+  bool _loading = true;
+  String? _error;
+
+  List<Map<String, dynamic>> _products = [];
+  List<Map<String, dynamic>> _sales = [];
+  Map<String, dynamic> _salesSummary = {};
+  String _search = '';
+  final _billLookupCtrl = TextEditingController();
+
+  final Map<String, _PosCartLine> _billLines = {};
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  @override
+  void dispose() {
+    _billLookupCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    if (_products.isEmpty) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final results = await Future.wait([
+        Bee2BixApi.instance.posProducts(),
+        Bee2BixApi.instance.posSales(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _products = asMapList(results[0]['products']);
+        _sales = asMapList(results[1]['sales']);
+        _salesSummary = asMap(results[1]['summary']);
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  void _addToBill(Map<String, dynamic> product, {required bool subUnit}) {
+    final pid = asInt(product['id']);
+    final key = '${pid}_${subUnit ? 'sub' : 'base'}';
+    final existing = _billLines[key];
+
+    if (existing != null) {
+      setState(() => existing.quantity += 1);
+      return;
+    }
+
+    final price = subUnit
+        ? asDouble(product['sub_unit_retail_price'])
+        : asDouble(product['retail_price']);
+    final disc = subUnit
+        ? asDouble(product['sub_unit_discount'])
+        : asDouble(product['discount_per_item']);
+
+    setState(() {
+      _billLines[key] = _PosCartLine(
+        product: product,
+        soldAsSubUnit: subUnit,
+        quantity: 1,
+        unitPrice: price,
+        discountPerUnit: disc,
+      );
+    });
+  }
+
+  void _openCheckoutSheet() {
+    if (_billLines.isEmpty) return;
+
+    String paymentMethod = 'cash';
+    final customerNameCtrl = TextEditingController();
+    final customerPhoneCtrl = TextEditingController();
+    final billDiscCtrl = TextEditingController(text: '0');
+    final cashTenderedCtrl = TextEditingController();
+    bool submitting = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: BeeColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final lines = _billLines.values.toList();
+          final linesSubtotal = lines.fold<double>(0, (s, l) => s + l.lineTotal);
+          final extraDisc = (double.tryParse(billDiscCtrl.text) ?? 0).clamp(0, linesSubtotal);
+          final grandTotal = (linesSubtotal - extraDisc).clamp(0, double.infinity);
+          final tendered = double.tryParse(cashTenderedCtrl.text) ?? grandTotal;
+          final change = (tendered - grandTotal).clamp(0, double.infinity);
+
+          return DraggableScrollableSheet(
+            initialChildSize: 0.85,
+            maxChildSize: 0.95,
+            minChildSize: 0.55,
+            expand: false,
+            builder: (_, scrollCtrl) => Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                14,
+                18,
+                MediaQuery.viewInsetsOf(ctx).bottom + 18,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: BeeColors.border,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Current Customer Bill (${lines.length})',
+                          style: BeeTypography.heading(size: 18),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _billLines.clear());
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('Clear', style: TextStyle(color: BeeColors.rose)),
+                      ),
+                    ],
+                  ),
+                  const Divider(),
+                  Expanded(
+                    child: ListView(
+                      controller: scrollCtrl,
+                      children: [
+                        ...lines.map((line) {
+                          return BeeCard(
+                            padding: const EdgeInsets.all(10),
+                            color: BeeColors.surface,
+                            borderRadius: 14,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${asString(line.product['name'])} (${line.unitLabel})',
+                                        style: BeeTypography.body(size: 13, weight: FontWeight.w600),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(Icons.delete_outline_rounded, size: 18, color: BeeColors.rose),
+                                      onPressed: () {
+                                        setState(() => _billLines.remove(line.key));
+                                        setModalState(() {});
+                                        if (_billLines.isEmpty) Navigator.pop(ctx);
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    // Qty Stepper
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () {
+                                        if (line.quantity > 1) {
+                                          setModalState(() => line.quantity -= 1);
+                                        }
+                                      },
+                                      icon: const Icon(Icons.remove_circle_outline_rounded, size: 20),
+                                    ),
+                                    Text(
+                                      formatQty(line.quantity),
+                                      style: BeeTypography.heading(size: 14),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => setModalState(() => line.quantity += 1),
+                                      icon: const Icon(Icons.add_circle_rounded, size: 20, color: BeeColors.navy),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: TextFormField(
+                                        initialValue: formatQty(line.unitPrice),
+                                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                        decoration: const InputDecoration(
+                                          labelText: 'Price',
+                                          isDense: true,
+                                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                        ),
+                                        onChanged: (v) => setModalState(
+                                          () => line.unitPrice = double.tryParse(v) ?? 0,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: TextFormField(
+                                        initialValue: formatQty(line.discountPerUnit),
+                                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                        decoration: const InputDecoration(
+                                          labelText: 'Disc/u',
+                                          isDense: true,
+                                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                        ),
+                                        onChanged: (v) => setModalState(
+                                          () => line.discountPerUnit = double.tryParse(v) ?? 0,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      formatLkr(line.lineTotal, compact: true),
+                                      style: BeeTypography.heading(size: 13),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        }).map((w) => Padding(padding: const EdgeInsets.only(bottom: 8), child: w)),
+
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: customerNameCtrl,
+                                decoration: InputDecoration(
+                                  labelText: paymentMethod == 'credit'
+                                      ? 'Customer Name *'
+                                      : 'Customer (Optional)',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: customerPhoneCtrl,
+                                keyboardType: TextInputType.phone,
+                                decoration: const InputDecoration(
+                                  labelText: 'Phone (Optional)',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            ('cash', 'Cash'),
+                            ('card', 'Card'),
+                            ('bank_transfer', 'Bank / QR'),
+                            ('credit', 'Credit'),
+                          ].map((entry) {
+                            final sel = paymentMethod == entry.$1;
+                            return ChoiceChip(
+                              label: Text(entry.$2),
+                              selected: sel,
+                              selectedColor: BeeColors.navy,
+                              labelStyle: BeeTypography.body(
+                                size: 12,
+                                weight: FontWeight.w600,
+                                color: sel ? Colors.white : BeeColors.navy,
+                              ),
+                              onSelected: (_) => setModalState(() => paymentMethod = entry.$1),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: billDiscCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                onChanged: (_) => setModalState(() {}),
+                                decoration: const InputDecoration(
+                                  labelText: 'Bill Discount (LKR)',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            if (paymentMethod == 'cash') ...[
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: cashTenderedCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  onChanged: (_) => setModalState(() {}),
+                                  decoration: InputDecoration(
+                                    labelText: 'Cash Given (LKR)',
+                                    hintText: formatQty(grandTotal),
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: BeeColors.navy,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'GRAND TOTAL',
+                              style: BeeTypography.heading(size: 11, color: BeeColors.lightGrey),
+                            ),
+                            if (paymentMethod == 'cash' && change > 0)
+                              Text(
+                                'Change: ${formatLkr(change)}',
+                                style: BeeTypography.body(size: 12, color: BeeColors.honeyLight),
+                              ),
+                          ],
+                        ),
+                        Text(
+                          formatLkr(grandTotal),
+                          style: BeeTypography.heading(size: 20, color: BeeColors.honey),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: submitting
+                          ? null
+                          : () async {
+                              if (paymentMethod == 'credit' && customerNameCtrl.text.trim().isEmpty) {
+                                showBeeSnack(
+                                  context,
+                                  'Enter customer name for Credit bills.',
+                                  isError: true,
+                                );
+                                return;
+                              }
+                              setModalState(() => submitting = true);
+                              try {
+                                final payload = {
+                                  'customer_name': customerNameCtrl.text.trim(),
+                                  'customer_phone': customerPhoneCtrl.text.trim(),
+                                  'payment_method': paymentMethod,
+                                  'discount_amount': extraDisc,
+                                  if (paymentMethod == 'cash') 'amount_tendered': tendered,
+                                  'items': lines
+                                      .map((l) => {
+                                            'shop_product_id': asInt(l.product['id']),
+                                            'sold_as_sub_unit': l.soldAsSubUnit,
+                                            'quantity': l.quantity,
+                                            'unit_price': l.unitPrice,
+                                            'discount_amount': l.lineDiscount,
+                                          })
+                                      .toList(),
+                                };
+                                final res = await Bee2BixApi.instance.storePosSale(payload);
+                                if (!mounted || !ctx.mounted) return;
+                                setState(() => _billLines.clear());
+                                Navigator.pop(ctx);
+                                showBeeSnack(context, asString(res['message'], 'POS Bill completed!'));
+                                _showReceiptDialog(asMap(res['sale']));
+                                refresh();
+                                widget.onSaleCompleted();
+                              } catch (e) {
+                                if (!mounted || !ctx.mounted) return;
+                                setModalState(() => submitting = false);
+                                showBeeSnack(context, e.toString(), isError: true);
+                              }
+                            },
+                      child: submitting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: BeeColors.honey),
+                            )
+                          : const Text('Complete Bill & Generate Receipt'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showReceiptDialog(Map<String, dynamic> sale) {
+    final items = asMapList(sale['items']);
+    final isCompleted = asString(sale['status']) == 'completed';
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(Icons.receipt_long_rounded, color: BeeColors.navy),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                asString(sale['bill_number'], 'POS Receipt'),
+                style: BeeTypography.heading(size: 16.5),
+              ),
+            ),
+            StatusBadge(status: asString(sale['status'], 'completed')),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Customer: ${asString(sale['customer_name'], 'Walk-in Customer')}',
+                style: BeeTypography.body(size: 12.5, weight: FontWeight.w600),
+              ),
+              Text(
+                'Method: ${humanizeStatus(asString(sale['payment_method']))} • ${asString(sale['sold_at_human'])}',
+                style: BeeTypography.body(size: 11.5, color: BeeColors.textSecondary),
+              ),
+              const Divider(height: 20),
+              ...items.map((item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${asString(item['product_name'])} (${formatQty(asDouble(item['quantity']))} ${asString(item['unit_label'], 'u')})',
+                            style: BeeTypography.body(size: 12),
+                          ),
+                        ),
+                        Text(
+                          formatLkr(asDouble(item['line_total'])),
+                          style: BeeTypography.body(size: 12, weight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  )),
+              const Divider(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Total', style: BeeTypography.heading(size: 15)),
+                  Text(formatLkr(asDouble(sale['total_amount'])), style: BeeTypography.heading(size: 16)),
+                ],
+              ),
+              if (asDouble(sale['change_amount']) > 0) ...[
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Change', style: BeeTypography.body(size: 12, color: BeeColors.textSecondary)),
+                    Text(
+                      formatLkr(asDouble(sale['change_amount'])),
+                      style: BeeTypography.body(size: 12, weight: FontWeight.w600, color: BeeColors.emerald),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          if (isCompleted && asInt(sale['id']) > 0)
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _voidSale(asInt(sale['id']), asString(sale['bill_number']));
+              },
+              child: const Text('Void & Restock', style: TextStyle(color: BeeColors.rose)),
+            ),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _voidSale(int saleId, String billNo) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Void $billNo?'),
+        content: const Text('This will void the bill and automatically restock all sold items back to your shelf.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: BeeColors.rose),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Void & Restock'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final res = await Bee2BixApi.instance.voidPosSale(saleId, restock: true);
+      if (!mounted) return;
+      showBeeSnack(context, asString(res['message'], 'Bill voided!'));
+      refresh();
+      widget.onSaleCompleted();
+    } catch (e) {
+      if (!mounted) return;
+      showBeeSnack(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _lookupBill() async {
+    final code = _billLookupCtrl.text.trim();
+    if (code.isEmpty) return;
+    try {
+      final res = await Bee2BixApi.instance.lookupPosBill(code);
+      if (!mounted) return;
+      _showReceiptDialog(asMap(res['sale']));
+    } catch (e) {
+      if (!mounted) return;
+      showBeeSnack(context, e.toString(), isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading && _products.isEmpty) {
+      return const Center(child: CircularProgressIndicator(color: BeeColors.navy));
+    }
+    if (_error != null && _products.isEmpty) {
+      return ErrorRetryView(message: _error!, onRetry: refresh);
+    }
+
+    final filteredProducts = _products.where((p) {
+      if (_search.trim().isEmpty) return true;
+      final q = _search.trim().toLowerCase();
+      return [
+        asString(p['name']),
+        asString(p['product_code']),
+        asString(p['barcode']),
+      ].join(' ').toLowerCase().contains(q);
+    }).toList();
+
+    final billTotal = _billLines.values.fold<double>(0, (s, l) => s + l.lineTotal);
+
+    return Stack(
+      children: [
+        Column(
+          children: [
+            // Mode Switcher Header
+            Container(
+              color: BeeColors.white,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SegmentButton(
+                          label: 'POS Billing',
+                          icon: Icons.point_of_sale_rounded,
+                          active: _mode == 0,
+                          onTap: () => setState(() => _mode = 0),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _SegmentButton(
+                          label: 'Sales & Lookup',
+                          icon: Icons.receipt_long_rounded,
+                          active: _mode == 1,
+                          onTap: () => setState(() => _mode = 1),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (_mode == 0)
+                    TextField(
+                      onChanged: (v) => setState(() => _search = v),
+                      decoration: const InputDecoration(
+                        hintText: 'Scan barcode, SHP code, or search product...',
+                        prefixIcon: Icon(Icons.qr_code_scanner_rounded, size: 20),
+                        isDense: true,
+                      ),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _billLookupCtrl,
+                            onSubmitted: (_) => _lookupBill(),
+                            decoration: const InputDecoration(
+                              hintText: 'Lookup Bill No (e.g. POS-261224-0001)',
+                              prefixIcon: Icon(Icons.search_rounded, size: 20),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: _lookupBill,
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                          ),
+                          child: const Text('Find'),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+
+            Expanded(
+              child: _mode == 0
+                  ? RefreshIndicator(
+                      color: BeeColors.navy,
+                      onRefresh: refresh,
+                      child: filteredProducts.isEmpty
+                          ? const EmptyStateView(
+                              icon: Icons.point_of_sale_outlined,
+                              title: 'No sellable products',
+                              subtitle: 'Receive stock from distributors to start POS counter billing.',
+                            )
+                          : GridView.builder(
+                              padding: EdgeInsets.fromLTRB(
+                                14,
+                                12,
+                                14,
+                                _billLines.isNotEmpty ? 92 : 24,
+                              ),
+                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                                childAspectRatio: 0.78,
+                              ),
+                              itemCount: filteredProducts.length,
+                              itemBuilder: (context, index) {
+                                final p = filteredProducts[index];
+                                final stock = asDouble(p['stock_quantity']);
+                                final allowSub = asBool(p['allow_sub_unit_sale']) &&
+                                    asString(p['sub_unit_name']).isNotEmpty;
+                                final baseLabel = asString(p['base_unit_label'], 'Unit');
+                                final subLabel = asString(p['sub_unit_name'], 'Sub');
+                                final inBillBase = _billLines['${asInt(p['id'])}_base'];
+
+                                return BeeCard(
+                                  padding: const EdgeInsets.all(11),
+                                  borderColor: inBillBase != null ? BeeColors.honey : BeeColors.border,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          BeeNetworkAvatar(
+                                            imageUrl: p['image']?.toString(),
+                                            fallbackText: asString(p['name']),
+                                            size: 38,
+                                            radius: 10,
+                                          ),
+                                          const Spacer(),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: stock > 0 ? BeeColors.emeraldSoft : BeeColors.roseSoft,
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              'Qty: ${formatQty(stock)}',
+                                              style: BeeTypography.body(
+                                                size: 10,
+                                                weight: FontWeight.w700,
+                                                color: stock > 0 ? BeeColors.emerald : BeeColors.rose,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      if (asString(p['product_code']).isNotEmpty)
+                                        Text(
+                                          asString(p['product_code']),
+                                          style: BeeTypography.heading(size: 10, color: BeeColors.honeyDark),
+                                        ),
+                                      Text(
+                                        asString(p['name']),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: BeeTypography.heading(size: 13.5, height: 1.2),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        formatLkr(asDouble(p['retail_price'])),
+                                        style: BeeTypography.heading(size: 14.5, color: BeeColors.navy),
+                                      ),
+                                      if (allowSub)
+                                        Text(
+                                          '${formatLkr(asDouble(p['sub_unit_retail_price']))} / $subLabel',
+                                          style: BeeTypography.body(
+                                            size: 10.5,
+                                            weight: FontWeight.w600,
+                                            color: BeeColors.sky,
+                                          ),
+                                        ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: ElevatedButton(
+                                              onPressed: stock > 0
+                                                  ? () => _addToBill(p, subUnit: false)
+                                                  : null,
+                                              style: ElevatedButton.styleFrom(
+                                                padding: const EdgeInsets.symmetric(vertical: 7),
+                                                minimumSize: Size.zero,
+                                                textStyle: BeeTypography.heading(size: 11.5),
+                                              ),
+                                              child: Text(allowSub ? '+ $baseLabel' : '+ Add'),
+                                            ),
+                                          ),
+                                          if (allowSub) ...[
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: ElevatedButton(
+                                                onPressed: stock > 0
+                                                    ? () => _addToBill(p, subUnit: true)
+                                                    : null,
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: BeeColors.honey,
+                                                  foregroundColor: BeeColors.navyDark,
+                                                  padding: const EdgeInsets.symmetric(vertical: 7),
+                                                  minimumSize: Size.zero,
+                                                  textStyle: BeeTypography.heading(size: 11.5),
+                                                ),
+                                                child: Text('+ $subLabel'),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    )
+                  : RefreshIndicator(
+                      color: BeeColors.navy,
+                      onRefresh: refresh,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: KpiTile(
+                                  label: 'Today Sales',
+                                  value: formatLkr(asDouble(_salesSummary['today_revenue']), compact: true),
+                                  subtitle: '${asInt(_salesSummary['today_bills'])} bill(s)',
+                                  valueColor: BeeColors.emerald,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: KpiTile(
+                                  label: 'Total POS Profit',
+                                  value: formatLkr(asDouble(_salesSummary['total_profit']), compact: true),
+                                  subtitle: '${asInt(_salesSummary['total_bills'])} total bills',
+                                  valueColor: BeeColors.navy,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          if (_sales.isEmpty)
+                            const EmptyStateView(
+                              icon: Icons.receipt_outlined,
+                              title: 'No POS bills yet',
+                              subtitle: 'Completed customer bills will appear here.',
+                            )
+                          else
+                            ..._sales.map((s) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: BeeCard(
+                                    onTap: () => _showReceiptDialog(s),
+                                    padding: const EdgeInsets.all(14),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Text(asString(s['bill_number']), style: BeeTypography.heading(size: 14)),
+                                                  const SizedBox(width: 8),
+                                                  StatusBadge(status: asString(s['status'])),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                '${asString(s['customer_name'], 'Walk-in')} • ${humanizeStatus(asString(s['payment_method']))} • ${asString(s['sold_at_human'])}',
+                                                style: BeeTypography.body(size: 11.5, color: BeeColors.textSecondary),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Column(
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              formatLkr(asDouble(s['total_amount'])),
+                                              style: BeeTypography.heading(size: 14),
+                                            ),
+                                            Text(
+                                              '+${formatLkr(asDouble(s['profit_total']), compact: true)} profit',
+                                              style: BeeTypography.body(
+                                                size: 11,
+                                                weight: FontWeight.w600,
+                                                color: BeeColors.emerald,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        ),
+
+        if (_mode == 0 && _billLines.isNotEmpty)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 14,
+            child: InkWell(
+              onTap: _openCheckoutSheet,
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                decoration: BoxDecoration(
+                  color: BeeColors.navy,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: BeeColors.honey, width: 1.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: BeeColors.navy.withValues(alpha: 0.35),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: BeeColors.honey,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${_billLines.length} line(s)',
+                        style: BeeTypography.heading(size: 12, color: BeeColors.navyDark),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        formatLkr(billTotal),
+                        style: BeeTypography.heading(size: 16.5, color: Colors.white),
+                      ),
+                    ),
+                    Text(
+                      'Bill Now →',
+                      style: BeeTypography.heading(size: 14, color: BeeColors.honey),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SegmentButton extends StatelessWidget {
+  const _SegmentButton({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: active ? BeeColors.navy : BeeColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: active ? BeeColors.navy : BeeColors.border),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: active ? BeeColors.honey : BeeColors.navy),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: BeeTypography.heading(
+                size: 13,
+                color: active ? Colors.white : BeeColors.navy,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,326 @@
+import 'package:flutter/material.dart';
+
+import '../../core/api/bee2bix_api.dart';
+import '../../core/theme/bee2bix_theme.dart';
+import '../../core/utils/formatters.dart';
+import '../../widgets/bee2bix_widgets.dart';
+
+class OrdersScreen extends StatefulWidget {
+  const OrdersScreen({
+    super.key,
+    required this.onReorder,
+    required this.onDataChanged,
+  });
+
+  final void Function(Map<String, dynamic> order) onReorder;
+  final VoidCallback onDataChanged;
+
+  @override
+  State<OrdersScreen> createState() => _OrdersScreenState();
+}
+
+class _OrdersScreenState extends State<OrdersScreen> {
+  bool _loading = true;
+  String? _error;
+  String _statusFilter = 'all';
+  List<Map<String, dynamic>> _orders = [];
+
+  static const _statuses = [
+    ('all', 'All'),
+    ('pending', 'Pending'),
+    ('accepted', 'Accepted'),
+    ('ready_for_delivery', 'Ready'),
+    ('out_for_delivery', 'Out for Delivery'),
+    ('delivered', 'Delivered'),
+    ('cancelled', 'Cancelled'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await Bee2BixApi.instance.shopOrders(status: _statusFilter);
+      if (!mounted) return;
+      setState(() {
+        _orders = asMapList(res['orders']);
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  Future<void> _markReceived(int orderId, String orderNo) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Confirm Receipt — $orderNo'),
+        content: const Text(
+          'Confirm that all goods arrived safely? Delivered items will automatically be added into My Stock.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not Yet')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mark as Received')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    try {
+      final res = await Bee2BixApi.instance.confirmOrderReceived(orderId);
+      if (!mounted) return;
+      showBeeSnack(context, asString(res['message'], 'Order received & synced to stock!'));
+      widget.onDataChanged();
+      _load();
+    } catch (e) {
+      if (!mounted) return;
+      showBeeSnack(context, e.toString(), isError: true);
+    }
+  }
+
+  Future<void> _cancelOrder(int orderId, String orderNo) async {
+    final reasonCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Cancel $orderNo?'),
+        content: TextField(
+          controller: reasonCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Reason (Optional)',
+            hintText: 'e.g. Ordered wrong quantity',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Order')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: BeeColors.rose),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cancel Order'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    try {
+      final res = await Bee2BixApi.instance.cancelOrder(orderId, reason: reasonCtrl.text);
+      if (!mounted) return;
+      showBeeSnack(context, asString(res['message'], 'Order cancelled.'));
+      widget.onDataChanged();
+      _load();
+    } catch (e) {
+      if (!mounted) return;
+      showBeeSnack(context, e.toString(), isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('My Wholesale Orders')),
+      body: Column(
+        children: [
+          Container(
+            color: BeeColors.white,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+            child: SizedBox(
+              height: 36,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: _statuses.map((entry) {
+                  final sel = _statusFilter == entry.$1;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(
+                        entry.$2,
+                        style: BeeTypography.body(
+                          size: 12,
+                          weight: FontWeight.w600,
+                          color: sel ? Colors.white : BeeColors.navy,
+                        ),
+                      ),
+                      selected: sel,
+                      selectedColor: BeeColors.navy,
+                      backgroundColor: BeeColors.surface,
+                      onSelected: (_) {
+                        setState(() => _statusFilter = entry.$1);
+                        _load();
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator(color: BeeColors.navy))
+                : _error != null
+                    ? ErrorRetryView(message: _error!, onRetry: _load)
+                    : _orders.isEmpty
+                        ? const EmptyStateView(
+                            icon: Icons.local_shipping_outlined,
+                            title: 'No orders found',
+                            subtitle: 'Orders placed with your connected distributors appear here.',
+                          )
+                        : RefreshIndicator(
+                            color: BeeColors.navy,
+                            onRefresh: _load,
+                            child: ListView.separated(
+                              padding: const EdgeInsets.all(16),
+                              itemCount: _orders.length,
+                              separatorBuilder: (_, _) => const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final o = _orders[index];
+                                final status = asString(o['status']);
+                                final items = asMapList(o['items']);
+                                final otp = asString(o['delivery_otp']);
+
+                                return BeeCard(
+                                  padding: const EdgeInsets.all(14),
+                                  borderColor: status == 'out_for_delivery'
+                                      ? BeeColors.honey
+                                      : BeeColors.border,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              asString(o['order_number']),
+                                              style: BeeTypography.heading(size: 15.5),
+                                            ),
+                                          ),
+                                          StatusBadge(status: status),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '${asString(o['distributor_name'])} • ${asString(o['payment_method']).toUpperCase()} • ${asString(o['created_at_human'])}',
+                                        style: BeeTypography.body(size: 12, color: BeeColors.textSecondary),
+                                      ),
+                                      if (status == 'out_for_delivery' && otp.isNotEmpty) ...[
+                                        const SizedBox(height: 10),
+                                        Container(
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: BeeColors.honeySoft,
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(color: BeeColors.honey),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(Icons.verified_user_rounded, color: BeeColors.navyDark, size: 18),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  'Delivery OTP: $otp${asString(o['sales_rep_name']).isNotEmpty ? ' • Driver: ${asString(o['sales_rep_name'])}' : ''}',
+                                                  style: BeeTypography.heading(size: 13, color: BeeColors.navyDark),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                      const Divider(height: 18),
+                                      ...items.map((item) => Padding(
+                                            padding: const EdgeInsets.only(bottom: 4),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    '${asString(item['product_name'])} × ${formatQty(asDouble(item['quantity']))}',
+                                                    style: BeeTypography.body(size: 12.5),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  formatLkr(asDouble(item['line_total'])),
+                                                  style: BeeTypography.body(size: 12.5, weight: FontWeight.w600),
+                                                ),
+                                              ],
+                                            ),
+                                          )),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text('Total Payable', style: BeeTypography.body(size: 12.5, color: BeeColors.textSecondary)),
+                                          Text(
+                                            formatLkr(asDouble(o['total_amount'])),
+                                            style: BeeTypography.heading(size: 16),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: [
+                                          if (status == 'out_for_delivery')
+                                            ElevatedButton.icon(
+                                              onPressed: () => _markReceived(asInt(o['id']), asString(o['order_number'])),
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: BeeColors.emerald,
+                                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                                minimumSize: Size.zero,
+                                              ),
+                                              icon: const Icon(Icons.check_circle_rounded, size: 16),
+                                              label: const Text('Mark as Received'),
+                                            ),
+                                          if (status == 'pending')
+                                            OutlinedButton.icon(
+                                              onPressed: () => _cancelOrder(asInt(o['id']), asString(o['order_number'])),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: BeeColors.rose,
+                                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                                minimumSize: Size.zero,
+                                              ),
+                                              icon: const Icon(Icons.cancel_outlined, size: 16),
+                                              label: const Text('Cancel'),
+                                            ),
+                                          OutlinedButton.icon(
+                                            onPressed: () {
+                                              Navigator.pop(context);
+                                              widget.onReorder(o);
+                                            },
+                                            style: OutlinedButton.styleFrom(
+                                              backgroundColor: BeeColors.honeySoft,
+                                              side: const BorderSide(color: BeeColors.honey),
+                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                              minimumSize: Size.zero,
+                                            ),
+                                            icon: const Icon(Icons.replay_rounded, size: 16, color: BeeColors.navyDark),
+                                            label: Text(
+                                              'Re-order',
+                                              style: BeeTypography.heading(size: 12, color: BeeColors.navyDark),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+          ),
+        ],
+      ),
+    );
+  }
+}
