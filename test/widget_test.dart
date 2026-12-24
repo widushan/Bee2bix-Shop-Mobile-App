@@ -19,7 +19,7 @@ void main() {
     await tester.pumpWidget(Bee2BixShopApp(authController: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('SHOP PORTAL'), findsOneWidget);
+    expect(find.text('SMART RETAIL SHOP COMPANION'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
     expect(find.text('Wholesale Catalog'), findsOneWidget);
     expect(find.text('Counter POS'), findsOneWidget);

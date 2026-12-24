@@ -118,51 +118,15 @@ class _LandingScreenState extends State<LandingScreen>
           SafeArea(
             child: Column(
               children: [
-                // Top Brand Bar
+                // Top Brand Bar — Centered Bee2Bix Logo
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 8),
-                  child: Row(
-                    children: [
-                      Image.asset(
-                        'assets/images/bee2bix-logo.png',
-                        height: 38,
-                        fit: BoxFit.contain,
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: BeeColors.navy,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: const BoxDecoration(
-                                color: BeeColors.honey,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'SHOP PORTAL',
-                              style: BeeTypography.heading(
-                                size: 10.5,
-                                weight: FontWeight.w800,
-                                color: BeeColors.white,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 10),
+                  child: Center(
+                    child: Image.asset(
+                      'assets/images/bee2bix-logo.png',
+                      height: 42,
+                      fit: BoxFit.contain,
+                    ),
                   ),
                 ),
 
@@ -342,27 +306,32 @@ class _LandingScreenState extends State<LandingScreen>
                                   ),
                                 ),
                                 const SizedBox(height: 18),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: const [
-                                    _FeaturePill(
-                                      icon: Icons.storefront_rounded,
-                                      label: 'Wholesale Catalog',
-                                    ),
-                                    _FeaturePill(
-                                      icon: Icons.inventory_2_rounded,
-                                      label: 'Auto FIFO Stock',
-                                    ),
-                                    _FeaturePill(
-                                      icon: Icons.point_of_sale_rounded,
-                                      label: 'Counter POS',
-                                    ),
-                                    _FeaturePill(
-                                      icon: Icons.verified_user_rounded,
-                                      label: 'OTP & Credit',
-                                    ),
-                                  ],
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.center,
+                                    runAlignment: WrapAlignment.center,
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: const [
+                                      _FeaturePill(
+                                        icon: Icons.storefront_rounded,
+                                        label: 'Wholesale Catalog',
+                                      ),
+                                      _FeaturePill(
+                                        icon: Icons.inventory_2_rounded,
+                                        label: 'Auto FIFO Stock',
+                                      ),
+                                      _FeaturePill(
+                                        icon: Icons.point_of_sale_rounded,
+                                        label: 'Counter POS',
+                                      ),
+                                      _FeaturePill(
+                                        icon: Icons.verified_user_rounded,
+                                        label: 'OTP & Credit',
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
