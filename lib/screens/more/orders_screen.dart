@@ -95,8 +95,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
       showBeeSnack(context, asString(res['message'], 'Order received & synced to stock!'));
       widget.onDataChanged();
       _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      widget.onDataChanged();
+      await _load();
+      if (!mounted) return;
+      final updated = _orders.where((o) => asInt(o['id']) == orderId).firstOrNull;
+      if (updated != null && asString(updated['status']) == 'delivered') {
+        showBeeSnack(
+          context,
+          'Order $orderNo was already confirmed as delivered and synced to your stock!',
+        );
+      } else {
+        showBeeSnack(context, e.message, isError: true);
+      }
     } catch (e) {
       if (!mounted) return;
+      _load();
       showBeeSnack(context, e.toString(), isError: true);
     }
   }

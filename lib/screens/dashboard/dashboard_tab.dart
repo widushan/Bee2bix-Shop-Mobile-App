@@ -73,8 +73,23 @@ class DashboardTabState extends State<DashboardTab> {
       if (!mounted) return;
       showBeeSnack(context, asString(res['message'], 'Order marked as received!'));
       refresh();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      await refresh();
+      if (!mounted) return;
+      final stillIncoming = asMapList(_data['deliveries_today'])
+          .any((d) => asInt(d['id']) == orderId);
+      if (!stillIncoming && e.statusCode == 422) {
+        showBeeSnack(
+          context,
+          'Delivery was already confirmed by the Sales Rep and synced to your stock!',
+        );
+      } else {
+        showBeeSnack(context, e.message, isError: true);
+      }
     } catch (e) {
       if (!mounted) return;
+      refresh();
       showBeeSnack(context, e.toString(), isError: true);
     }
   }

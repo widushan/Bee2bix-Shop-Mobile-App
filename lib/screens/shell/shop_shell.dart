@@ -99,7 +99,10 @@ class _ShopShellState extends State<ShopShell> {
           .toSet();
       final latest = asMap(res['latest_delivery']);
 
-      if (_pulseInitialized && ids.difference(_knownDeliveryIds).isNotEmpty && mounted) {
+      final newIds = ids.difference(_knownDeliveryIds);
+      final completedIds = _knownDeliveryIds.difference(ids);
+
+      if (_pulseInitialized && newIds.isNotEmpty && mounted) {
         final orderNo = asString(latest['order_number'], 'Wholesale Order');
         final dist = asString(latest['distributor_name'], 'Distributor');
         final otp = asString(latest['delivery_otp']);
@@ -109,6 +112,13 @@ class _ShopShellState extends State<ShopShell> {
           'Incoming delivery from $dist ($orderNo)${otp.isNotEmpty ? ' • OTP: $otp' : ''}',
         );
         _dashboardKey.currentState?.refresh();
+      } else if (_pulseInitialized && completedIds.isNotEmpty && mounted) {
+        showBeeSnack(
+          context,
+          'Delivery confirmed! Your shelf stock has been updated.',
+        );
+        _dashboardKey.currentState?.refresh();
+        _stockKey.currentState?.refresh();
       }
       _knownDeliveryIds = ids;
       _pulseInitialized = true;
