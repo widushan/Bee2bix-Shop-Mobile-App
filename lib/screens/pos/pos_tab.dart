@@ -4,6 +4,7 @@ import '../../core/api/bee2bix_api.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/theme/bee2bix_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../widgets/barcode_scanner_sheet.dart';
 import '../../widgets/bee2bix_widgets.dart';
 import '../shared/pos_receipt_screen.dart';
 
@@ -84,6 +85,7 @@ class PosTabState extends State<PosTab> {
   List<Map<String, dynamic>> _sales = [];
   Map<String, dynamic> _salesSummary = {};
   String _search = '';
+  final _searchCtrl = TextEditingController();
   final _billLookupCtrl = TextEditingController();
 
   final Map<String, _PosCartLine> _billLines = {};
@@ -96,8 +98,67 @@ class PosTabState extends State<PosTab> {
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     _billLookupCtrl.dispose();
     super.dispose();
+  }
+
+  void _quickAddByScanOrEnter(String rawQuery) {
+    final q = rawQuery.trim().toLowerCase();
+    if (q.isEmpty) return;
+
+    Map<String, dynamic>? match = _products.where((p) {
+      final bc = asString(p['barcode']).trim().toLowerCase();
+      final code = asString(p['product_code']).trim().toLowerCase();
+      return (bc.isNotEmpty && bc == q) || (code.isNotEmpty && code == q);
+    }).firstOrNull;
+
+    if (match == null) {
+      final partial = _products.where((p) {
+        return [
+          asString(p['name']),
+          asString(p['product_code']),
+          asString(p['barcode']),
+        ].join(' ').toLowerCase().contains(q);
+      }).toList();
+      if (partial.length == 1) {
+        match = partial.first;
+      }
+    }
+
+    if (match == null) {
+      showBeeSnack(context, 'No exact product found for "$rawQuery".', isError: true);
+      return;
+    }
+
+    if (asDouble(match['stock_quantity']) <= 0) {
+      showBeeSnack(context, '${asString(match['name'])} is out of stock.', isError: true);
+      return;
+    }
+
+    _addToBill(match, subUnit: false);
+    _searchCtrl.clear();
+    setState(() => _search = '');
+    showBeeSnack(context, 'Added ${asString(match['name'])} to bill!');
+  }
+
+  Future<void> _scanProductBarcode() async {
+    final scanned = await openCameraBarcodeScanner(
+      context,
+      title: 'Scan Product Barcode',
+    );
+    if (!mounted || scanned == null || scanned.trim().isEmpty) return;
+    _quickAddByScanOrEnter(scanned);
+  }
+
+  Future<void> _scanBillBarcode() async {
+    final scanned = await openCameraBarcodeScanner(
+      context,
+      title: 'Scan POS Bill Barcode',
+    );
+    if (!mounted || scanned == null || scanned.trim().isEmpty) return;
+    _billLookupCtrl.text = scanned.trim();
+    await _lookupBill();
   }
 
   Future<void> refresh() async {
@@ -838,13 +899,47 @@ class PosTabState extends State<PosTab> {
                   ),
                   const SizedBox(height: 10),
                   if (_mode == 0)
-                    TextField(
-                      onChanged: (v) => setState(() => _search = v),
-                      decoration: const InputDecoration(
-                        hintText: 'Scan barcode, SHP code, or search product...',
-                        prefixIcon: Icon(Icons.qr_code_scanner_rounded, size: 20),
-                        isDense: true,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _searchCtrl,
+                            textInputAction: TextInputAction.search,
+                            onChanged: (v) => setState(() => _search = v),
+                            onSubmitted: _quickAddByScanOrEnter,
+                            decoration: InputDecoration(
+                              hintText: 'Scan barcode, SHP code, or search (Enter to add)...',
+                              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                              suffixIcon: _search.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.close_rounded, size: 18),
+                                      onPressed: () {
+                                        _searchCtrl.clear();
+                                        setState(() => _search = '');
+                                      },
+                                    )
+                                  : null,
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          height: 46,
+                          child: ElevatedButton(
+                            onPressed: _scanProductBarcode,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: BeeColors.honey,
+                              foregroundColor: BeeColors.navyDark,
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Icon(Icons.qr_code_scanner_rounded, size: 22),
+                          ),
+                        ),
+                      ],
                     )
                   else
                     Row(
@@ -860,7 +955,23 @@ class PosTabState extends State<PosTab> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          height: 46,
+                          child: ElevatedButton(
+                            onPressed: _scanBillBarcode,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: BeeColors.honey,
+                              foregroundColor: BeeColors.navyDark,
+                              padding: const EdgeInsets.symmetric(horizontal: 11),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Icon(Icons.qr_code_scanner_rounded, size: 21),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         ElevatedButton(
                           onPressed: _lookupBill,
                           style: ElevatedButton.styleFrom(

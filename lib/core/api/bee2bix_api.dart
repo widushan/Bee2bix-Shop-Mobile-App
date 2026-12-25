@@ -431,8 +431,16 @@ class Bee2BixApi {
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       });
 
-  Future<Map<String, dynamic>> shopAccounts({String period = 'month'}) =>
-      _request('GET', '/shop/accounts', query: {'period': period});
+  Future<Map<String, dynamic>> shopAccounts({
+    String period = 'month',
+    String? from,
+    String? to,
+  }) =>
+      _request('GET', '/shop/accounts', query: {
+        'period': period,
+        if (from != null && from.isNotEmpty) 'from': from,
+        if (to != null && to.isNotEmpty) 'to': to,
+      });
 
   Future<Map<String, dynamic>> storeExpense({
     required String category,

@@ -4,6 +4,7 @@ import '../../core/api/bee2bix_api.dart';
 import '../../core/theme/bee2bix_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../widgets/bee2bix_widgets.dart';
+import '../../widgets/bee_qr_widget.dart';
 
 class DashboardTab extends StatefulWidget {
   const DashboardTab({
@@ -93,6 +94,7 @@ class DashboardTabState extends State<DashboardTab> {
     final summary = asMap(_data['summary']);
     final distributors = asMapList(_data['distributors']);
     final deliveriesToday = asMapList(_data['deliveries_today']);
+    final posTrend = asMapList(_data['pos_7day_trend']);
     final recentOrders = asMapList(_data['recent_orders']);
     final watchlist = asMapList(_data['stock_watchlist']);
     final recentPos = asMapList(_data['recent_pos_sales']);
@@ -213,6 +215,14 @@ class DashboardTabState extends State<DashboardTab> {
               ),
             ],
           ),
+
+          if (posTrend.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _Pos7DayTrendCard(
+              trend: posTrend,
+              onOpenPos: () => widget.onSwitchTab(3),
+            ),
+          ],
 
           const SizedBox(height: 22),
 
@@ -685,6 +695,35 @@ class _IncomingDeliveriesCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (otp.isNotEmpty) ...[
+                    OutlinedButton(
+                      onPressed: () {
+                        final orderNo = asString(o['order_number']);
+                        showDeliveryQrDialog(
+                          context,
+                          orderNumber: orderNo,
+                          otp: otp,
+                          payload: 'BEE2BIX-DELIVERY|$orderNo|$otp',
+                          distributorName: asString(o['distributor_name']),
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: BeeColors.honey,
+                        side: const BorderSide(color: BeeColors.honey),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.qr_code_2_rounded, size: 16),
+                          SizedBox(width: 4),
+                          Text('QR'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   ElevatedButton(
                     onPressed: () => onMarkReceived(asInt(o['id'])),
                     style: ElevatedButton.styleFrom(
@@ -699,6 +738,192 @@ class _IncomingDeliveriesCard extends StatelessWidget {
               ),
             );
           }),
+        ],
+      ),
+    );
+  }
+}
+
+class _Pos7DayTrendCard extends StatefulWidget {
+  const _Pos7DayTrendCard({
+    required this.trend,
+    required this.onOpenPos,
+  });
+
+  final List<Map<String, dynamic>> trend;
+  final VoidCallback onOpenPos;
+
+  @override
+  State<_Pos7DayTrendCard> createState() => _Pos7DayTrendCardState();
+}
+
+class _Pos7DayTrendCardState extends State<_Pos7DayTrendCard> {
+  late int _selectedIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedIndex = widget.trend.isNotEmpty ? widget.trend.length - 1 : 0;
+  }
+
+  @override
+  void didUpdateWidget(covariant _Pos7DayTrendCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_selectedIndex >= widget.trend.length) {
+      _selectedIndex = widget.trend.isNotEmpty ? widget.trend.length - 1 : 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total7dRev = widget.trend.fold<double>(0, (s, d) => s + asDouble(d['revenue']));
+    final total7dProfit = widget.trend.fold<double>(0, (s, d) => s + asDouble(d['profit']));
+    final maxRev = widget.trend.fold<double>(
+      1,
+      (m, d) => asDouble(d['revenue']) > m ? asDouble(d['revenue']) : m,
+    );
+    final selected = widget.trend[_selectedIndex];
+
+    return BeeCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: BeeColors.honeySoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.bar_chart_rounded, size: 18, color: BeeColors.navy),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('7-Day POS Sales Trend', style: BeeTypography.heading(size: 14)),
+                    Text(
+                      '7d Rev ${formatLkr(total7dRev, compact: true)} • Profit ${formatLkr(total7dProfit, compact: true)}',
+                      style: BeeTypography.body(size: 11, color: BeeColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: widget.onOpenPos,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                ),
+                child: Text(
+                  'POS →',
+                  style: BeeTypography.heading(size: 12, color: BeeColors.navy),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 108,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(widget.trend.length, (i) {
+                final day = widget.trend[i];
+                final rev = asDouble(day['revenue']);
+                final ratio = rev <= 0 ? 0.0 : (rev / maxRev).clamp(0.08, 1.0);
+                final barHeight = rev <= 0 ? 6.0 : (ratio * 72.0);
+                final isSelected = i == _selectedIndex;
+                final rawLabel = asString(day['label']);
+                final shortLabel = rawLabel.split(' ').first;
+
+                return Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _selectedIndex = i),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (rev > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 3),
+                            child: Text(
+                              formatLkr(rev, compact: true).replaceAll('LKR ', ''),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: BeeTypography.body(
+                                size: 9,
+                                weight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                color: isSelected ? BeeColors.navyDark : BeeColors.textMuted,
+                              ),
+                            ),
+                          ),
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          width: isSelected ? 22 : 16,
+                          height: barHeight,
+                          decoration: BoxDecoration(
+                            color: rev <= 0
+                                ? BeeColors.lightGrey
+                                : isSelected
+                                    ? BeeColors.honey
+                                    : BeeColors.navy,
+                            borderRadius: BorderRadius.circular(6),
+                            border: isSelected && rev > 0
+                                ? Border.all(color: BeeColors.navy, width: 1.2)
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          shortLabel,
+                          style: BeeTypography.body(
+                            size: 10,
+                            weight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected ? BeeColors.navyDark : BeeColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: BeeColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: BeeColors.border),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  asString(selected['label']),
+                  style: BeeTypography.heading(size: 12, color: BeeColors.navy),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '• ${asInt(selected['bills'])} bill(s)',
+                  style: BeeTypography.body(size: 11.5, color: BeeColors.textSecondary),
+                ),
+                const Spacer(),
+                Text(
+                  formatLkr(asDouble(selected['revenue'])),
+                  style: BeeTypography.heading(size: 12.5, color: BeeColors.navy),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '+${formatLkr(asDouble(selected['profit']), compact: true)}',
+                  style: BeeTypography.heading(size: 11.5, color: BeeColors.emerald),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

@@ -1,9 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bee2bix_shop_mobile_app/core/auth/auth_controller.dart';
 import 'package:bee2bix_shop_mobile_app/core/utils/bee2bix_pdf.dart';
 import 'package:bee2bix_shop_mobile_app/main.dart';
+import 'package:bee2bix_shop_mobile_app/widgets/bee_qr_widget.dart';
 
 void main() {
   testWidgets('Landing page shows Bee2Bix branding and navigates to Login on Get Started',
@@ -97,5 +99,23 @@ void main() {
 
     expect(invBytes.length, greaterThan(500));
     expect(String.fromCharCodes(invBytes.take(4)), '%PDF');
+  });
+
+  testWidgets('BeeQrWidget paints Delivery QR payload cleanly', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: BeeQrWidget(
+              data: 'BEE2BIX-DELIVERY|ORD-261225-0001|482910',
+              size: 160,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(BeeQrWidget), findsOneWidget);
+    expect(find.byType(CustomPaint), findsWidgets);
   });
 }

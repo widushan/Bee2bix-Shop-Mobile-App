@@ -7,7 +7,11 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Bee2bix Shop Mobile App</string>
+	<string>Bee2Bix Shop</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Bee2Bix Shop uses the camera to scan product barcodes and POS receipt barcodes.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Bee2Bix Shop accesses photos to upload bank payment slips and your shop logo.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

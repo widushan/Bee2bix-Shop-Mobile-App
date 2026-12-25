@@ -4,6 +4,7 @@ import '../../core/api/bee2bix_api.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/theme/bee2bix_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../widgets/bee_qr_widget.dart';
 import '../../widgets/bee2bix_widgets.dart';
 import '../shared/invoice_preview_screen.dart';
 import 'payments_screen.dart';
@@ -226,25 +227,77 @@ class _OrdersScreenState extends State<OrdersScreen> {
                                       ),
                                       if (status == 'out_for_delivery' && otp.isNotEmpty) ...[
                                         const SizedBox(height: 10),
-                                        Container(
-                                          padding: const EdgeInsets.all(10),
-                                          decoration: BoxDecoration(
-                                            color: BeeColors.honeySoft,
-                                            borderRadius: BorderRadius.circular(12),
-                                            border: Border.all(color: BeeColors.honey),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              const Icon(Icons.verified_user_rounded, color: BeeColors.navyDark, size: 18),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  'Delivery OTP: $otp${asString(o['sales_rep_name']).isNotEmpty ? ' • Driver: ${asString(o['sales_rep_name'])}' : ''}',
-                                                  style: BeeTypography.heading(size: 13, color: BeeColors.navyDark),
+                                        Builder(
+                                          builder: (_) {
+                                            final qrPayload = asString(o['delivery_qr_payload']).isNotEmpty
+                                                ? asString(o['delivery_qr_payload'])
+                                                : 'BEE2BIX-DELIVERY|${asString(o['order_number'])}|$otp';
+                                            return InkWell(
+                                              onTap: () => showDeliveryQrDialog(
+                                                context,
+                                                orderNumber: asString(o['order_number']),
+                                                otp: otp,
+                                                payload: qrPayload,
+                                                distributorName: asString(o['distributor_name']),
+                                              ),
+                                              borderRadius: BorderRadius.circular(14),
+                                              child: Container(
+                                                padding: const EdgeInsets.all(10),
+                                                decoration: BoxDecoration(
+                                                  color: BeeColors.honeySoft,
+                                                  borderRadius: BorderRadius.circular(14),
+                                                  border: Border.all(color: BeeColors.honey),
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    BeeQrWidget(data: qrPayload, size: 68, padding: 5),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Text(
+                                                            'DELIVERY OTP & QR CODE',
+                                                            style: BeeTypography.heading(
+                                                              size: 10,
+                                                              color: BeeColors.honeyDark,
+                                                              letterSpacing: 0.6,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(height: 2),
+                                                          Text(
+                                                            'OTP: $otp',
+                                                            style: BeeTypography.heading(
+                                                              size: 16,
+                                                              color: BeeColors.navyDark,
+                                                              letterSpacing: 1.4,
+                                                            ),
+                                                          ),
+                                                          if (asString(o['sales_rep_name']).isNotEmpty)
+                                                            Text(
+                                                              'Driver: ${asString(o['sales_rep_name'])}',
+                                                              style: BeeTypography.body(
+                                                                size: 11.5,
+                                                                color: BeeColors.textSecondary,
+                                                              ),
+                                                            ),
+                                                          const SizedBox(height: 2),
+                                                          Text(
+                                                            'Tap to enlarge QR for driver scan →',
+                                                            style: BeeTypography.body(
+                                                              size: 11,
+                                                              weight: FontWeight.w600,
+                                                              color: BeeColors.navy,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
-                                            ],
-                                          ),
+                                            );
+                                          },
                                         ),
                                       ],
                                       const Divider(height: 18),

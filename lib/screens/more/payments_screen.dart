@@ -359,6 +359,107 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     }
   }
 
+  void _openBankSlipViewer(Map<String, dynamic> payment) {
+    final slipUrl = asString(payment['bank_slip_url']);
+    if (slipUrl.isEmpty) return;
+
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.88),
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Top bar
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+                color: BeeColors.navyDark,
+                child: Row(
+                  children: [
+                    const Icon(Icons.receipt_long_rounded, color: BeeColors.honey, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            asString(payment['payment_reference'], 'Bank Slip'),
+                            style: BeeTypography.heading(size: 15, color: Colors.white),
+                          ),
+                          Text(
+                            '${asString(payment['distributor_name'])} • ${formatLkr(asDouble(payment['amount']))}',
+                            style: BeeTypography.body(size: 11.5, color: BeeColors.honeyLight),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+              // Pinch-to-zoom slip viewer
+              Expanded(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4.5,
+                  child: Center(
+                    child: Image.network(
+                      slipUrl,
+                      fit: BoxFit.contain,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        return const Center(
+                          child: CircularProgressIndicator(color: BeeColors.honey),
+                        );
+                      },
+                      errorBuilder: (context, error, stack) => Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.broken_image_outlined, size: 48, color: Colors.white54),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Could not load bank slip image.',
+                              style: BeeTypography.body(size: 13.5, color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Footer details
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                color: BeeColors.navyDark,
+                child: Row(
+                  children: [
+                    const Icon(Icons.pinch_rounded, size: 16, color: BeeColors.honey),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Pinch to zoom • ${humanizeStatus(asString(payment['payment_method']))} • ${asString(payment['payment_date'])}',
+                        style: BeeTypography.body(size: 11.5, color: BeeColors.lightGrey),
+                      ),
+                    ),
+                    StatusBadge(status: asString(payment['status'])),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -438,42 +539,91 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                           subtitle: 'Tap "Pay / Upload Slip" to submit a bank transfer receipt or cash settlement.',
                         )
                       else
-                        ..._payments.map((p) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: BeeCard(
-                                padding: const EdgeInsets.all(14),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Text(
-                                                asString(p['payment_reference'], 'Payment'),
-                                                style: BeeTypography.heading(size: 14),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              StatusBadge(status: asString(p['status'])),
-                                            ],
+                        ..._payments.map((p) {
+                          final slipUrl = asString(p['bank_slip_url']);
+                          final orderNo = asString(p['order_number']);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: BeeCard(
+                              padding: const EdgeInsets.all(14),
+                              onTap: slipUrl.isNotEmpty ? () => _openBankSlipViewer(p) : null,
+                              child: Row(
+                                children: [
+                                  if (slipUrl.isNotEmpty) ...[
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Container(
+                                        width: 44,
+                                        height: 44,
+                                        color: BeeColors.surface,
+                                        child: Image.network(
+                                          slipUrl,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => const Icon(
+                                            Icons.receipt_long_rounded,
+                                            color: BeeColors.navy,
+                                            size: 20,
                                           ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '${asString(p['distributor_name'])} • ${humanizeStatus(asString(p['payment_method']))} • ${asString(p['payment_date'])}',
-                                            style: BeeTypography.body(size: 11.5, color: BeeColors.textSecondary),
-                                          ),
-                                        ],
+                                        ),
                                       ),
                                     ),
-                                    Text(
-                                      formatLkr(asDouble(p['amount'])),
-                                      style: BeeTypography.heading(size: 14.5, color: BeeColors.navy),
-                                    ),
+                                    const SizedBox(width: 10),
                                   ],
-                                ),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                asString(p['payment_reference'], 'Payment'),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: BeeTypography.heading(size: 14),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            StatusBadge(status: asString(p['status'])),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${asString(p['distributor_name'])}${orderNo.isNotEmpty ? ' • $orderNo' : ''} • ${humanizeStatus(asString(p['payment_method']))} • ${asString(p['payment_date'])}',
+                                          style: BeeTypography.body(size: 11.5, color: BeeColors.textSecondary),
+                                        ),
+                                        if (slipUrl.isNotEmpty) ...[
+                                          const SizedBox(height: 5),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(Icons.zoom_in_rounded,
+                                                  size: 14, color: BeeColors.navy),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                'Tap to view Bank Slip photo',
+                                                style: BeeTypography.body(
+                                                  size: 11,
+                                                  weight: FontWeight.w600,
+                                                  color: BeeColors.navy,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    formatLkr(asDouble(p['amount'])),
+                                    style: BeeTypography.heading(size: 14.5, color: BeeColors.navy),
+                                  ),
+                                ],
                               ),
-                            )),
+                            ),
+                          );
+                        }),
                     ],
                   ),
                 ),

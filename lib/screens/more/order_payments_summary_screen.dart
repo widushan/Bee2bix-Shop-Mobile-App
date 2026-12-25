@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/api/bee2bix_api.dart';
 import '../../core/auth/auth_controller.dart';
@@ -21,6 +22,7 @@ class _OrderPaymentsSummaryScreenState extends State<OrderPaymentsSummaryScreen>
   String? _error;
   String _distributorId = 'all';
   String _period = 'all';
+  DateTimeRange? _customRange;
   Map<String, dynamic> _data = {};
 
   static const _periods = [
@@ -29,11 +31,46 @@ class _OrderPaymentsSummaryScreenState extends State<OrderPaymentsSummaryScreen>
     ('week', 'Weekly'),
     ('month', 'Monthly'),
     ('year', 'Annually'),
+    ('custom', 'Custom'),
   ];
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final initial = _customRange ??
+        DateTimeRange(
+          start: now.subtract(const Duration(days: 29)),
+          end: now,
+        );
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2024, 1, 1),
+      lastDate: now.add(const Duration(days: 1)),
+      initialDateRange: initial,
+      helpText: 'Select Date Range',
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: BeeColors.navy,
+            onPrimary: Colors.white,
+            secondary: BeeColors.honey,
+            surface: BeeColors.white,
+            onSurface: BeeColors.navyDark,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _customRange = picked;
+      _period = 'custom';
+    });
     _load();
   }
 
@@ -43,9 +80,16 @@ class _OrderPaymentsSummaryScreenState extends State<OrderPaymentsSummaryScreen>
       _error = null;
     });
     try {
+      final fmt = DateFormat('yyyy-MM-dd');
       final res = await Bee2BixApi.instance.orderPaymentsSummary(
         distributorId: _distributorId,
         period: _period,
+        from: _period == 'custom' && _customRange != null
+            ? fmt.format(_customRange!.start)
+            : null,
+        to: _period == 'custom' && _customRange != null
+            ? fmt.format(_customRange!.end)
+            : null,
       );
       if (!mounted) return;
       setState(() {
@@ -130,9 +174,17 @@ class _OrderPaymentsSummaryScreenState extends State<OrderPaymentsSummaryScreen>
                     scrollDirection: Axis.horizontal,
                     children: _periods.map((p) {
                       final sel = _period == p.$1;
+                      final isCustom = p.$1 == 'custom';
                       return Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
+                          avatar: isCustom
+                              ? Icon(
+                                  Icons.date_range_rounded,
+                                  size: 15,
+                                  color: sel ? BeeColors.honey : BeeColors.navy,
+                                )
+                              : null,
                           label: Text(
                             p.$2,
                             style: BeeTypography.body(
@@ -145,14 +197,54 @@ class _OrderPaymentsSummaryScreenState extends State<OrderPaymentsSummaryScreen>
                           selectedColor: BeeColors.navy,
                           backgroundColor: BeeColors.surface,
                           onSelected: (_) {
-                            setState(() => _period = p.$1);
-                            _load();
+                            if (isCustom) {
+                              _pickCustomRange();
+                            } else {
+                              setState(() => _period = p.$1);
+                              _load();
+                            }
                           },
                         ),
                       );
                     }).toList(),
                   ),
                 ),
+                if (_period == 'custom' && _customRange != null) ...[
+                  const SizedBox(height: 8),
+                  InkWell(
+                    onTap: _pickCustomRange,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: BeeColors.honeySoft,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: BeeColors.honey),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.calendar_today_rounded, size: 14, color: BeeColors.navyDark),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${DateFormat('MMM d, yyyy').format(_customRange!.start)}  –  ${DateFormat('MMM d, yyyy').format(_customRange!.end)}',
+                              style: BeeTypography.heading(size: 12, color: BeeColors.navyDark),
+                            ),
+                          ),
+                          Text(
+                            'Change',
+                            style: BeeTypography.body(
+                              size: 11.5,
+                              weight: FontWeight.w700,
+                              color: BeeColors.navy,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
