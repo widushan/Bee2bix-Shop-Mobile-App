@@ -1,12 +1,16 @@
 {
+    "id": "/",
     "name": "Bee2Bix Shop",
     "short_name": "Bee2Bix Shop",
-    "start_url": ".",
+    "start_url": "/",
+    "scope": "/",
     "display": "standalone",
+    "display_override": ["standalone", "minimal-ui"],
     "background_color": "#142B3B",
     "theme_color": "#142B3B",
     "description": "Bee2Bix Shop Owner Portal — B2B Wholesale Ordering, FIFO Inventory & Counter POS.",
     "orientation": "portrait-primary",
+    "categories": ["business", "finance", "shopping"],
     "prefer_related_applications": false,
     "icons": [
         {
