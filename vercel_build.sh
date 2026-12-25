@@ -18,6 +18,6 @@ echo ">>> Installing pub dependencies..."
 flutter pub get
 
 echo ">>> Building Bee2Bix Shop iOS PWA (Web Release)..."
-flutter build web --release --base-href "/"
+flutter build web --release --base-href "/" --no-wasm-dry-run
 
 echo ">>> Build complete! Output in build/web"
