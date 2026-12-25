@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/bee2bix_api.dart';
+import '../../core/auth/auth_controller.dart';
 import '../../core/theme/bee2bix_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../widgets/bee2bix_widgets.dart';
+import '../shared/invoice_preview_screen.dart';
+import 'payments_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({
     super.key,
+    required this.authController,
     required this.onReorder,
     required this.onDataChanged,
   });
 
+  final AuthController authController;
   final void Function(Map<String, dynamic> order) onReorder;
   final VoidCallback onDataChanged;
 
@@ -24,6 +29,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String? _error;
   String _statusFilter = 'all';
   List<Map<String, dynamic>> _orders = [];
+  List<Map<String, dynamic>> _distributors = [];
 
   static const _statuses = [
     ('all', 'All'),
@@ -47,10 +53,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
       _error = null;
     });
     try {
-      final res = await Bee2BixApi.instance.shopOrders(status: _statusFilter);
+      final results = await Future.wait([
+        Bee2BixApi.instance.shopOrders(status: _statusFilter),
+        Bee2BixApi.instance.shopOverview(),
+      ]);
       if (!mounted) return;
       setState(() {
-        _orders = asMapList(res['orders']);
+        _orders = asMapList(results[0]['orders']);
+        _distributors = asMapList(results[1]['distributors']);
         _loading = false;
       });
     } catch (e) {
@@ -281,6 +291,55 @@ class _OrdersScreenState extends State<OrdersScreen> {
                                               ),
                                               icon: const Icon(Icons.check_circle_rounded, size: 16),
                                               label: const Text('Mark as Received'),
+                                            ),
+                                          if (status != 'cancelled' && asString(o['payment_status']) != 'paid')
+                                            ElevatedButton.icon(
+                                              onPressed: () async {
+                                                final ok = await showShopPaymentModal(
+                                                  context,
+                                                  distributors: _distributors,
+                                                  orders: _orders,
+                                                  initialDistributorId: asInt(o['distributor_id']),
+                                                  initialOrderId: asInt(o['id']),
+                                                  initialAmount: asDouble(o['total_amount']),
+                                                );
+                                                if (ok) {
+                                                  widget.onDataChanged();
+                                                  _load();
+                                                }
+                                              },
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: BeeColors.navy,
+                                                foregroundColor: Colors.white,
+                                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                                minimumSize: Size.zero,
+                                              ),
+                                              icon: const Icon(Icons.payments_rounded, size: 16, color: BeeColors.honey),
+                                              label: const Text('Pay / Upload Slip'),
+                                            ),
+                                          if (asString(o['invoice_number']).isNotEmpty)
+                                            OutlinedButton.icon(
+                                              onPressed: () {
+                                                final user = widget.authController.user;
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute<void>(
+                                                    builder: (_) => InvoicePreviewScreen(
+                                                      order: o,
+                                                      shopName: user?.displayShopName ?? 'Retail Shop',
+                                                      shopOwnerName: user?.name,
+                                                      shopPhone: user?.phone,
+                                                      shopEmail: user?.email,
+                                                      shopLocation: user?.location,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                              style: OutlinedButton.styleFrom(
+                                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                                minimumSize: Size.zero,
+                                              ),
+                                              icon: const Icon(Icons.description_outlined, size: 16),
+                                              label: const Text('View Invoice'),
                                             ),
                                           if (status == 'pending')
                                             OutlinedButton.icon(

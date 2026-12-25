@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class BeeColors {
   static const Color navy = Color(0xFF142B3B);
@@ -31,6 +30,9 @@ class BeeColors {
 }
 
 class BeeTypography {
+  static const String headingFont = 'Saira';
+  static const String bodyFont = 'Lexend';
+
   static TextStyle heading({
     double size = 20,
     FontWeight weight = FontWeight.w800,
@@ -38,7 +40,8 @@ class BeeTypography {
     double? height,
     double? letterSpacing,
   }) {
-    return GoogleFonts.saira(
+    return TextStyle(
+      fontFamily: headingFont,
       fontSize: size,
       fontWeight: weight,
       color: color,
@@ -53,7 +56,8 @@ class BeeTypography {
     Color color = BeeColors.textPrimary,
     double? height,
   }) {
-    return GoogleFonts.lexend(
+    return TextStyle(
+      fontFamily: bodyFont,
       fontSize: size,
       fontWeight: weight,
       color: color,
@@ -63,153 +67,172 @@ class BeeTypography {
 }
 
 class Bee2BixTheme {
-  static ThemeData get lightTheme {
-    final baseTextTheme = GoogleFonts.lexendTextTheme();
-
-    return ThemeData(
-      useMaterial3: true,
-      scaffoldBackgroundColor: BeeColors.surface,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: BeeColors.navy,
-        primary: BeeColors.navy,
-        onPrimary: Colors.white,
-        secondary: BeeColors.honey,
-        onSecondary: BeeColors.navyDark,
-        surface: BeeColors.white,
-        onSurface: BeeColors.textPrimary,
-        error: BeeColors.rose,
-        onError: Colors.white,
+  static final ThemeData lightTheme = ThemeData(
+    useMaterial3: true,
+    fontFamily: BeeTypography.bodyFont,
+    scaffoldBackgroundColor: BeeColors.surface,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: BeeColors.navy,
+      primary: BeeColors.navy,
+      onPrimary: Colors.white,
+      secondary: BeeColors.honey,
+      onSecondary: BeeColors.navyDark,
+      surface: BeeColors.white,
+      onSurface: BeeColors.textPrimary,
+      error: BeeColors.rose,
+      onError: Colors.white,
+    ),
+    textTheme: const TextTheme(
+      displayLarge: TextStyle(
+        fontFamily: BeeTypography.headingFont,
+        fontWeight: FontWeight.w800,
+        color: BeeColors.navy,
       ),
-      textTheme: baseTextTheme.copyWith(
-        displayLarge: GoogleFonts.saira(
-          fontWeight: FontWeight.w800,
-          color: BeeColors.navy,
-        ),
-        displayMedium: GoogleFonts.saira(
-          fontWeight: FontWeight.w800,
-          color: BeeColors.navy,
-        ),
-        headlineLarge: GoogleFonts.saira(
-          fontWeight: FontWeight.w800,
-          color: BeeColors.navy,
-        ),
-        headlineMedium: GoogleFonts.saira(
-          fontWeight: FontWeight.w700,
-          color: BeeColors.navy,
-        ),
-        headlineSmall: GoogleFonts.saira(
-          fontWeight: FontWeight.w700,
-          color: BeeColors.navy,
-        ),
-        titleLarge: GoogleFonts.saira(
-          fontWeight: FontWeight.w700,
-          color: BeeColors.navy,
-        ),
-        titleMedium: GoogleFonts.lexend(
-          fontWeight: FontWeight.w600,
-          color: BeeColors.navy,
-        ),
-        bodyLarge: GoogleFonts.lexend(color: BeeColors.textPrimary),
-        bodyMedium: GoogleFonts.lexend(color: BeeColors.textPrimary),
-        bodySmall: GoogleFonts.lexend(color: BeeColors.textSecondary),
+      displayMedium: TextStyle(
+        fontFamily: BeeTypography.headingFont,
+        fontWeight: FontWeight.w800,
+        color: BeeColors.navy,
       ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: BeeColors.white,
-        foregroundColor: BeeColors.navy,
-        elevation: 0,
-        scrolledUnderElevation: 1,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: false,
-        titleTextStyle: GoogleFonts.saira(
-          fontSize: 20,
-          fontWeight: FontWeight.w800,
-          color: BeeColors.navy,
-        ),
+      headlineLarge: TextStyle(
+        fontFamily: BeeTypography.headingFont,
+        fontWeight: FontWeight.w800,
+        color: BeeColors.navy,
       ),
-      cardTheme: CardThemeData(
-        color: BeeColors.white,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: BeeColors.border),
-        ),
+      headlineMedium: TextStyle(
+        fontFamily: BeeTypography.headingFont,
+        fontWeight: FontWeight.w700,
+        color: BeeColors.navy,
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: BeeColors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        hintStyle: GoogleFonts.lexend(
-          fontSize: 13.5,
-          color: BeeColors.textMuted,
-        ),
-        labelStyle: GoogleFonts.lexend(
-          fontSize: 13,
-          color: BeeColors.textSecondary,
-          fontWeight: FontWeight.w500,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: BeeColors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: BeeColors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: BeeColors.navy, width: 1.6),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: BeeColors.rose),
-        ),
+      headlineSmall: TextStyle(
+        fontFamily: BeeTypography.headingFont,
+        fontWeight: FontWeight.w700,
+        color: BeeColors.navy,
       ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: BeeColors.navy,
-          foregroundColor: BeeColors.white,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          textStyle: GoogleFonts.saira(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+      titleLarge: TextStyle(
+        fontFamily: BeeTypography.headingFont,
+        fontWeight: FontWeight.w700,
+        color: BeeColors.navy,
       ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: BeeColors.navy,
-          side: const BorderSide(color: BeeColors.border, width: 1.2),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.saira(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+      titleMedium: TextStyle(
+        fontFamily: BeeTypography.bodyFont,
+        fontWeight: FontWeight.w600,
+        color: BeeColors.navy,
       ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
+      bodyLarge: TextStyle(
+        fontFamily: BeeTypography.bodyFont,
+        color: BeeColors.textPrimary,
+      ),
+      bodyMedium: TextStyle(
+        fontFamily: BeeTypography.bodyFont,
+        color: BeeColors.textPrimary,
+      ),
+      bodySmall: TextStyle(
+        fontFamily: BeeTypography.bodyFont,
+        color: BeeColors.textSecondary,
+      ),
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: BeeColors.white,
+      foregroundColor: BeeColors.navy,
+      elevation: 0,
+      scrolledUnderElevation: 1,
+      surfaceTintColor: Colors.transparent,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+        fontFamily: BeeTypography.headingFont,
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        color: BeeColors.navy,
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: BeeColors.white,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: BeeColors.border),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: BeeColors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      hintStyle: const TextStyle(
+        fontFamily: BeeTypography.bodyFont,
+        fontSize: 13.5,
+        color: BeeColors.textMuted,
+      ),
+      labelStyle: const TextStyle(
+        fontFamily: BeeTypography.bodyFont,
+        fontSize: 13,
+        color: BeeColors.textSecondary,
+        fontWeight: FontWeight.w500,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: BeeColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: BeeColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: BeeColors.navy, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: BeeColors.rose),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
         backgroundColor: BeeColors.navy,
-        contentTextStyle: GoogleFonts.lexend(
-          color: Colors.white,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-        ),
+        foregroundColor: BeeColors.white,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
+        textStyle: const TextStyle(
+          fontFamily: BeeTypography.headingFont,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
       ),
-      dividerTheme: const DividerThemeData(
-        color: BeeColors.lightGrey,
-        thickness: 1,
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: BeeColors.navy,
+        side: const BorderSide(color: BeeColors.border, width: 1.2),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: BeeTypography.headingFont,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+        ),
       ),
-    );
-  }
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: BeeColors.navy,
+      contentTextStyle: const TextStyle(
+        fontFamily: BeeTypography.bodyFont,
+        color: Colors.white,
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+    ),
+    dividerTheme: const DividerThemeData(
+      color: BeeColors.lightGrey,
+      thickness: 1,
+    ),
+  );
 }

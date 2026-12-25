@@ -1,11 +1,11 @@
 {
-    "name": "bee2bix_shop_mobile_app",
-    "short_name": "bee2bix_shop_mobile_app",
+    "name": "Bee2Bix Shop",
+    "short_name": "Bee2Bix Shop",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#142B3B",
+    "theme_color": "#142B3B",
+    "description": "Bee2Bix Shop Owner Portal — B2B Wholesale Ordering, FIFO Inventory & Counter POS.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -35,7 +35,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _confirmPassCtrl = TextEditingController();
 
   String? _logoUrl;
-  File? _pickedLogo;
+  Uint8List? _pickedLogoBytes;
+  String? _pickedLogoName;
 
   @override
   void initState() {
@@ -92,11 +93,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         contactNo: _contactCtrl.text,
         location: _locationCtrl.text,
         email: _emailCtrl.text,
-        shopLogo: _pickedLogo,
+        shopLogoBytes: _pickedLogoBytes,
+        shopLogoName: _pickedLogoName,
       );
       await widget.authController.refreshProfile();
       if (!mounted) return;
-      setState(() => _pickedLogo = null);
+      setState(() {
+        _pickedLogoBytes = null;
+        _pickedLogoName = null;
+      });
       showBeeSnack(context, asString(res['message'], 'Profile updated!'));
       _load();
     } catch (e) {
@@ -153,11 +158,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         children: [
                           Row(
                             children: [
-                              _pickedLogo != null
+                              _pickedLogoBytes != null
                                   ? ClipRRect(
                                       borderRadius: BorderRadius.circular(16),
-                                      child: Image.file(
-                                        _pickedLogo!,
+                                      child: Image.memory(
+                                        _pickedLogoBytes!,
                                         width: 62,
                                         height: 62,
                                         fit: BoxFit.cover,
@@ -187,7 +192,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           imageQuality: 80,
                                         );
                                         if (picked != null) {
-                                          setState(() => _pickedLogo = File(picked.path));
+                                          final bytes = await picked.readAsBytes();
+                                          setState(() {
+                                            _pickedLogoBytes = bytes;
+                                            _pickedLogoName = picked.name;
+                                          });
                                         }
                                       },
                                       icon: const Icon(Icons.photo_camera_outlined, size: 16),

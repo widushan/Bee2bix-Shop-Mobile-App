@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/bee2bix_api.dart';
+import '../../core/auth/auth_controller.dart';
 import '../../core/theme/bee2bix_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../widgets/bee2bix_widgets.dart';
+import '../shared/invoice_preview_screen.dart';
 
 class OrderPaymentsSummaryScreen extends StatefulWidget {
-  const OrderPaymentsSummaryScreen({super.key});
+  const OrderPaymentsSummaryScreen({super.key, required this.authController});
+
+  final AuthController authController;
 
   @override
   State<OrderPaymentsSummaryScreen> createState() => _OrderPaymentsSummaryScreenState();
@@ -55,6 +59,33 @@ class _OrderPaymentsSummaryScreenState extends State<OrderPaymentsSummaryScreen>
         _error = e.toString();
       });
     }
+  }
+
+  Future<void> _openOrderInvoice(Map<String, dynamic> summaryOrder) async {
+    final orderId = asInt(summaryOrder['id']);
+    Map<String, dynamic> fullOrder = summaryOrder;
+    try {
+      final res = await Bee2BixApi.instance.shopOrders();
+      final match = asMapList(res['orders'])
+          .where((o) => asInt(o['id']) == orderId)
+          .firstOrNull;
+      if (match != null) fullOrder = match;
+    } catch (_) {}
+
+    if (!mounted) return;
+    final user = widget.authController.user;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => InvoicePreviewScreen(
+          order: fullOrder,
+          shopName: user?.displayShopName ?? 'Retail Shop',
+          shopOwnerName: user?.name,
+          shopPhone: user?.phone,
+          shopEmail: user?.email,
+          shopLocation: user?.location,
+        ),
+      ),
+    );
   }
 
   @override
@@ -283,6 +314,24 @@ class _OrderPaymentsSummaryScreenState extends State<OrderPaymentsSummaryScreen>
                                             Text('Due: ${formatLkr(asDouble(o['balance_due']), compact: true)}', style: BeeTypography.body(size: 12, weight: FontWeight.w600, color: BeeColors.amber)),
                                           ],
                                         ),
+                                        if (asString(o['invoice_number']).isNotEmpty) ...[
+                                          const SizedBox(height: 8),
+                                          Align(
+                                            alignment: Alignment.centerRight,
+                                            child: OutlinedButton.icon(
+                                              onPressed: () => _openOrderInvoice(o),
+                                              style: OutlinedButton.styleFrom(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                minimumSize: Size.zero,
+                                              ),
+                                              icon: const Icon(Icons.description_outlined, size: 15),
+                                              label: Text(
+                                                'Invoice (${asString(o['invoice_number'])})',
+                                                style: BeeTypography.heading(size: 11.5),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),

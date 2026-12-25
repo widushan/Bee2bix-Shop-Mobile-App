@@ -130,13 +130,25 @@ class Bee2BixApi {
     required Map<String, String> fields,
     String? fileField,
     File? file,
+    Uint8List? fileBytes,
+    String? fileName,
   }) async {
     try {
       final request = http.MultipartRequest('POST', _uri(path));
       request.headers.addAll(_headers(jsonBody: false));
       request.fields.addAll(fields);
-      if (fileField != null && file != null) {
-        request.files.add(await http.MultipartFile.fromPath(fileField, file.path));
+      if (fileField != null) {
+        if (fileBytes != null && fileBytes.isNotEmpty) {
+          request.files.add(
+            http.MultipartFile.fromBytes(
+              fileField,
+              fileBytes,
+              filename: (fileName != null && fileName.isNotEmpty) ? fileName : 'upload.jpg',
+            ),
+          );
+        } else if (file != null) {
+          request.files.add(await http.MultipartFile.fromPath(fileField, file.path));
+        }
       }
       final streamed = await request.send().timeout(const Duration(seconds: 55));
       final response = await http.Response.fromStream(streamed);
@@ -287,7 +299,10 @@ class Bee2BixApi {
     String? paymentReference,
     String? notes,
     File? bankSlip,
+    Uint8List? bankSlipBytes,
+    String? bankSlipName,
   }) {
+    final hasSlip = (bankSlipBytes != null && bankSlipBytes.isNotEmpty) || bankSlip != null;
     return _multipart(
       '/shop/payments',
       fields: {
@@ -300,8 +315,10 @@ class Bee2BixApi {
           'payment_reference': paymentReference.trim(),
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       },
-      fileField: bankSlip != null ? 'bank_slip' : null,
+      fileField: hasSlip ? 'bank_slip' : null,
       file: bankSlip,
+      fileBytes: bankSlipBytes,
+      fileName: bankSlipName,
     );
   }
 
@@ -448,19 +465,25 @@ class Bee2BixApi {
     required String location,
     required String email,
     File? shopLogo,
-  }) =>
-      _multipart(
-        '/shop/profile',
-        fields: {
-          'shop_name': shopName.trim(),
-          'owner_name': ownerName.trim(),
-          'contact_no': contactNo.trim(),
-          'location': location.trim(),
-          'email': email.trim(),
-        },
-        fileField: shopLogo != null ? 'shop_logo' : null,
-        file: shopLogo,
-      );
+    Uint8List? shopLogoBytes,
+    String? shopLogoName,
+  }) {
+    final hasLogo = (shopLogoBytes != null && shopLogoBytes.isNotEmpty) || shopLogo != null;
+    return _multipart(
+      '/shop/profile',
+      fields: {
+        'shop_name': shopName.trim(),
+        'owner_name': ownerName.trim(),
+        'contact_no': contactNo.trim(),
+        'location': location.trim(),
+        'email': email.trim(),
+      },
+      fileField: hasLogo ? 'shop_logo' : null,
+      file: shopLogo,
+      fileBytes: shopLogoBytes,
+      fileName: shopLogoName,
+    );
+  }
 
   Future<Map<String, dynamic>> updatePassword({
     required String currentPassword,

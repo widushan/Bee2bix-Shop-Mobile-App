@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/bee2bix_api.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/theme/bee2bix_theme.dart';
+import '../../core/utils/delivery_sound_player.dart';
 import '../../core/utils/formatters.dart';
 import '../../widgets/bee2bix_widgets.dart';
 import '../dashboard/dashboard_tab.dart';
@@ -17,6 +18,8 @@ import '../more/profile_screen.dart';
 import '../more/returns_screen.dart';
 import '../order/catalog_order_tab.dart';
 import '../pos/pos_tab.dart';
+import '../shared/invoice_preview_screen.dart';
+import '../shared/pos_receipt_screen.dart';
 import '../stock/my_stock_tab.dart';
 
 class ShopShell extends StatefulWidget {
@@ -40,6 +43,7 @@ class _ShopShellState extends State<ShopShell> {
   Timer? _deliveryPulseTimer;
   Set<int> _knownDeliveryIds = {};
   bool _pulseInitialized = false;
+  bool _soundAlertEnabled = true;
 
   static const _tabTitles = [
     'Dashboard',
@@ -52,11 +56,32 @@ class _ShopShellState extends State<ShopShell> {
   @override
   void initState() {
     super.initState();
+    _initSoundAndPulse();
+  }
+
+  Future<void> _initSoundAndPulse() async {
+    await DeliverySoundPlayer.instance.init();
+    if (mounted) {
+      setState(() => _soundAlertEnabled = DeliverySoundPlayer.instance.isEnabled);
+    }
     _pollDeliveries();
     _deliveryPulseTimer = Timer.periodic(
-      const Duration(seconds: 40),
+      const Duration(seconds: 15),
       (_) => _pollDeliveries(),
     );
+  }
+
+  Future<void> _toggleSoundAlert() async {
+    final next = !_soundAlertEnabled;
+    await DeliverySoundPlayer.instance.setEnabled(next);
+    if (!mounted) return;
+    setState(() => _soundAlertEnabled = next);
+    if (next) {
+      await DeliverySoundPlayer.instance.playDeliveryAlert(force: true);
+      if (mounted) showBeeSnack(context, 'Incoming delivery sound alerts enabled!');
+    } else {
+      showBeeSnack(context, 'Delivery sound alerts muted.');
+    }
   }
 
   @override
@@ -78,6 +103,7 @@ class _ShopShellState extends State<ShopShell> {
         final orderNo = asString(latest['order_number'], 'Wholesale Order');
         final dist = asString(latest['distributor_name'], 'Distributor');
         final otp = asString(latest['delivery_otp']);
+        DeliverySoundPlayer.instance.playDeliveryAlert();
         showBeeSnack(
           context,
           'Incoming delivery from $dist ($orderNo)${otp.isNotEmpty ? ' • OTP: $otp' : ''}',
@@ -116,10 +142,51 @@ class _ShopShellState extends State<ShopShell> {
     _catalogKey.currentState?.preloadFromOrder(order);
   }
 
+  void _openInvoicePreview(Map<String, dynamic> order) {
+    final user = widget.authController.user;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => InvoicePreviewScreen(
+          order: order,
+          shopName: user?.displayShopName ?? 'Retail Shop',
+          shopOwnerName: user?.name,
+          shopPhone: user?.phone,
+          shopEmail: user?.email,
+          shopLocation: user?.location,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPosBillByNumber(String billNumber) async {
+    if (billNumber.trim().isEmpty) return;
+    try {
+      final res = await Bee2BixApi.instance.lookupPosBill(billNumber);
+      if (!mounted) return;
+      final user = widget.authController.user;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PosReceiptScreen(
+            sale: asMap(res['sale']),
+            shopName: user?.displayShopName ?? 'Retail Shop',
+            shopLogoUrl: user?.shopLogoUrl,
+            shopPhone: user?.phone,
+            shopEmail: user?.email,
+            shopLocation: user?.location,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showBeeSnack(context, e.toString(), isError: true);
+    }
+  }
+
   void _openOrdersScreen() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => OrdersScreen(
+          authController: widget.authController,
           onReorder: _handleReorder,
           onDataChanged: () {
             _dashboardKey.currentState?.refresh();
@@ -143,7 +210,7 @@ class _ShopShellState extends State<ShopShell> {
   void _openPaymentsSummaryScreen() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const OrderPaymentsSummaryScreen(),
+        builder: (_) => OrderPaymentsSummaryScreen(authController: widget.authController),
       ),
     );
   }
@@ -219,6 +286,17 @@ class _ShopShellState extends State<ShopShell> {
             ),
             actions: [
               IconButton(
+                tooltip: _soundAlertEnabled ? 'Delivery Sound Alert ON' : 'Delivery Sound Alert Muted',
+                onPressed: _toggleSoundAlert,
+                icon: Icon(
+                  _soundAlertEnabled
+                      ? Icons.notifications_active_rounded
+                      : Icons.notifications_off_outlined,
+                  color: _soundAlertEnabled ? BeeColors.honeyDark : BeeColors.textMuted,
+                  size: 22,
+                ),
+              ),
+              IconButton(
                 tooltip: 'My Orders',
                 onPressed: _openOrdersScreen,
                 icon: const Icon(Icons.local_shipping_outlined, color: BeeColors.navy, size: 22),
@@ -246,6 +324,8 @@ class _ShopShellState extends State<ShopShell> {
                 onOpenPayments: _openPaymentsScreen,
                 onOpenAccounts: _openAccountsScreen,
                 onReorderOrder: _handleReorder,
+                onViewInvoice: _openInvoicePreview,
+                onViewPosBillNumber: _openPosBillByNumber,
               ),
               CatalogOrderTab(
                 key: _catalogKey,
@@ -258,6 +338,7 @@ class _ShopShellState extends State<ShopShell> {
               ),
               PosTab(
                 key: _posKey,
+                authController: widget.authController,
                 onSaleCompleted: () {
                   _dashboardKey.currentState?.refresh();
                   _stockKey.currentState?.refresh();

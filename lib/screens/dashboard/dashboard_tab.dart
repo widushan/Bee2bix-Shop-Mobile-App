@@ -14,6 +14,8 @@ class DashboardTab extends StatefulWidget {
     required this.onOpenPayments,
     required this.onOpenAccounts,
     required this.onReorderOrder,
+    required this.onViewInvoice,
+    required this.onViewPosBillNumber,
   });
 
   final void Function(int distributorId) onOpenDistributorCatalog;
@@ -22,6 +24,8 @@ class DashboardTab extends StatefulWidget {
   final VoidCallback onOpenPayments;
   final VoidCallback onOpenAccounts;
   final void Function(Map<String, dynamic> order) onReorderOrder;
+  final void Function(Map<String, dynamic> order) onViewInvoice;
+  final void Function(String billNumber) onViewPosBillNumber;
 
   @override
   State<DashboardTab> createState() => DashboardTabState();
@@ -439,18 +443,36 @@ class DashboardTabState extends State<DashboardTab> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: () => widget.onReorderOrder(order),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: BeeColors.honeySoft,
-                          side: const BorderSide(color: BeeColors.honey),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        ),
-                        icon: const Icon(Icons.replay_rounded, size: 16, color: BeeColors.navyDark),
-                        label: Text(
-                          'Re-order',
-                          style: BeeTypography.heading(size: 12, color: BeeColors.navyDark),
-                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (asString(order['invoice_number']).isNotEmpty) ...[
+                            OutlinedButton.icon(
+                              onPressed: () => widget.onViewInvoice(order),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                minimumSize: Size.zero,
+                              ),
+                              icon: const Icon(Icons.description_outlined, size: 15),
+                              label: Text('Invoice', style: BeeTypography.heading(size: 11.5)),
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                          OutlinedButton.icon(
+                            onPressed: () => widget.onReorderOrder(order),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: BeeColors.honeySoft,
+                              side: const BorderSide(color: BeeColors.honey),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              minimumSize: Size.zero,
+                            ),
+                            icon: const Icon(Icons.replay_rounded, size: 15, color: BeeColors.navyDark),
+                            label: Text(
+                              'Re-order',
+                              style: BeeTypography.heading(size: 11.5, color: BeeColors.navyDark),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -508,6 +530,7 @@ class DashboardTabState extends State<DashboardTab> {
                         ),
                       ],
                     ),
+                    onTap: () => widget.onViewPosBillNumber(asString(bill['bill_number'])),
                   );
                 }).toList(),
               ),

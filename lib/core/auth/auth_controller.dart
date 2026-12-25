@@ -14,6 +14,7 @@ class AuthUser {
     required this.role,
     this.phone = '',
     this.shopName = '',
+    this.location = '',
     this.shopLogoUrl,
   });
 
@@ -23,6 +24,7 @@ class AuthUser {
   final String role;
   final String phone;
   final String shopName;
+  final String location;
   final String? shopLogoUrl;
 
   String get displayShopName => shopName.isNotEmpty ? shopName : name;
@@ -32,6 +34,7 @@ class AuthUser {
     String? email,
     String? phone,
     String? shopName,
+    String? location,
     String? shopLogoUrl,
   }) {
     return AuthUser(
@@ -41,6 +44,7 @@ class AuthUser {
       role: role,
       phone: phone ?? this.phone,
       shopName: shopName ?? this.shopName,
+      location: location ?? this.location,
       shopLogoUrl: shopLogoUrl ?? this.shopLogoUrl,
     );
   }
@@ -53,6 +57,7 @@ class AuthUser {
       role: asString(json['role'], 'shop_owner'),
       phone: asString(json['phone']),
       shopName: asString(json['shop_name']),
+      location: asString(json['location']),
       shopLogoUrl: json['shop_logo_url']?.toString(),
     );
   }
@@ -64,6 +69,7 @@ class AuthUser {
         'role': role,
         'phone': phone,
         'shop_name': shopName,
+        'location': location,
         'shop_logo_url': shopLogoUrl,
       };
 }
@@ -169,6 +175,7 @@ class AuthController extends ChangeNotifier {
         email: asString(p['email'], _user!.email),
         phone: asString(p['contact_no'], _user!.phone),
         shopName: asString(p['shop_name'], _user!.name),
+        location: asString(p['location'], _user!.location),
         shopLogoUrl: p['shop_logo_url']?.toString(),
       );
     } catch (_) {
@@ -192,6 +199,7 @@ class AuthController extends ChangeNotifier {
           email: asString(p['email'], _user!.email),
           phone: asString(p['contact_no'], _user!.phone),
           shopName: asString(p['shop_name'], _user!.shopName),
+          location: asString(p['location'], _user!.location),
           shopLogoUrl: p['shop_logo_url']?.toString(),
         );
         final prefs = await SharedPreferences.getInstance();
