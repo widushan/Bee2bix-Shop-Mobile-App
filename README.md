@@ -30,6 +30,7 @@
 
 <p>
   <a href="#-about-bee2bix-shop">About</a> •
+  <a href="#-app-screenshots">Screenshots</a> •
   <a href="#-mobile-workflow">Workflow</a> •
   <a href="#-5-tab-portal-experience">Features</a> •
   <a href="#-rest-api-v1-integration">API Map</a> •
@@ -66,6 +67,19 @@ Built directly on top of the **Bee2Bix Core REST API v1** (Laravel 12 + Sanctum 
 | **Marketing Web** | Next.js 14, TypeScript, Tailwind | Public showcase & distributor onboarding intake | [bee2bix.vercel.app](https://bee2bix.vercel.app/) |
 | **B2B Core Platform & API** | Laravel 12, Filament 5, Sanctum, TiDB, Cloudinary | Super Admin, Distributor, Sales Rep, Web Shop Portal & REST API v1 | [bee2bix.onrender.com](https://bee2bix.onrender.com/) |
 | **Shop Mobile App *(This Repo)*** | Flutter, Dart 3, Google Fonts, HTTP | Native mobile portal for Retail Shop Owners | Android / iOS / Web |
+
+---
+
+## 📸 App Screenshots
+
+<div align="center">
+
+| Landing UI | Login UI | Shop UI |
+| :---: | :---: | :---: |
+| <img src="./docs/screenshots/landing-ui.jpg" alt="Bee2Bix Shop Landing UI" width="240" /> | <img src="./docs/screenshots/login-ui.jpg" alt="Bee2Bix Shop Login UI" width="240" /> | <img src="./docs/screenshots/shop-ui.jpg" alt="Bee2Bix Shop Owner Portal UI" width="240" /> |
+| *Welcome screen with wholesale & POS highlights* | *Shop Owner Sanctum login & API status* | *Shop Dashboard KPIs, Quick Actions & POS trend* |
+
+</div>
 
 ---
 
@@ -143,6 +157,11 @@ bee2bix_shop_mobile_app/
 │   └── images/
 │       ├── bee2bix-logo.png          # Official Bee2Bix brand logo
 │       └── landing-hero.png          # Landing page showcase illustration
+├── docs/
+│   └── screenshots/
+│       ├── landing-ui.jpg            # Landing UI screenshot
+│       ├── login-ui.jpg              # Login UI screenshot
+│       └── shop-ui.jpg               # Shop Owner Portal UI screenshot
 ├── lib/
 │   ├── main.dart                     # App bootstrap, splash & auth routing
 │   ├── core/
