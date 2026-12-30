@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../core/theme/bee2bix_theme.dart';
+import '../core/utils/formatters.dart';
 
 /// Opens a full-screen camera barcode / QR scanner modal and returns the scanned code.
 Future<String?> openCameraBarcodeScanner(
@@ -28,6 +29,19 @@ class _CameraBarcodeScannerScreen extends StatefulWidget {
 class _CameraBarcodeScannerScreenState extends State<_CameraBarcodeScannerScreen> {
   final MobileScannerController _controller = MobileScannerController(
     detectionSpeed: DetectionSpeed.noDuplicates,
+    formats: const [
+      BarcodeFormat.ean13,
+      BarcodeFormat.ean8,
+      BarcodeFormat.upcA,
+      BarcodeFormat.upcE,
+      BarcodeFormat.code128,
+      BarcodeFormat.code39,
+      BarcodeFormat.code93,
+      BarcodeFormat.itf,
+      BarcodeFormat.codabar,
+      BarcodeFormat.qrCode,
+      BarcodeFormat.dataMatrix,
+    ],
   );
   bool _handled = false;
   bool _torchOn = false;
@@ -41,10 +55,10 @@ class _CameraBarcodeScannerScreenState extends State<_CameraBarcodeScannerScreen
   void _onDetect(BarcodeCapture capture) {
     if (_handled) return;
     for (final barcode in capture.barcodes) {
-      final raw = barcode.rawValue?.trim();
-      if (raw != null && raw.isNotEmpty) {
+      final cleaned = cleanBarcode(barcode.rawValue);
+      if (cleaned.isNotEmpty) {
         _handled = true;
-        Navigator.of(context).pop(raw);
+        Navigator.of(context).pop(cleaned);
         return;
       }
     }

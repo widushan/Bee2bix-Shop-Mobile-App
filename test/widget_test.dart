@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bee2bix_shop_mobile_app/core/auth/auth_controller.dart';
 import 'package:bee2bix_shop_mobile_app/core/utils/bee2bix_pdf.dart';
+import 'package:bee2bix_shop_mobile_app/core/utils/formatters.dart';
 import 'package:bee2bix_shop_mobile_app/main.dart';
 import 'package:bee2bix_shop_mobile_app/widgets/bee_qr_widget.dart';
 
@@ -117,5 +118,15 @@ void main() {
 
     expect(find.byType(BeeQrWidget), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
+  });
+
+  test('cleanBarcode & matchesBarcode handle spaces, AIM prefixes, GS1-128, and UPC-A/EAN-13', () {
+    expect(cleanBarcode('  479 214000 0014 \r\n'), '4792140000014');
+    expect(cleanBarcode(']E04792140000014'), '4792140000014');
+    expect(cleanBarcode(']C101047921400000141727123110B1'), '4792140000014');
+    expect(cleanBarcode('(01)04792140000014(10)LOT9'), '4792140000014');
+    expect(matchesBarcode('4792140000014', ' 479 214000 0014\t'), isTrue);
+    expect(matchesBarcode('012345678905', '0012345678905'), isTrue);
+    expect(matchesBarcode('0012345678905', '012345678905'), isTrue);
   });
 }

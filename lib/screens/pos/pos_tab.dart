@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/api/bee2bix_api.dart';
 import '../../core/auth/auth_controller.dart';
@@ -87,6 +90,9 @@ class PosTabState extends State<PosTab> {
   String _search = '';
   final _searchCtrl = TextEditingController();
   final _billLookupCtrl = TextEditingController();
+  Timer? _autoScanTimer;
+  String _lastScannedCode = '';
+  DateTime? _lastScannedAt;
 
   final Map<String, _PosCartLine> _billLines = {};
 
@@ -98,28 +104,64 @@ class PosTabState extends State<PosTab> {
 
   @override
   void dispose() {
+    _autoScanTimer?.cancel();
     _searchCtrl.dispose();
     _billLookupCtrl.dispose();
     super.dispose();
   }
 
-  void _quickAddByScanOrEnter(String rawQuery) {
-    final q = rawQuery.trim().toLowerCase();
-    if (q.isEmpty) return;
+  void _onSearchChanged(String raw) {
+    setState(() => _search = raw);
+    _autoScanTimer?.cancel();
+
+    final cleaned = cleanBarcode(raw);
+    if (cleaned.length < 6) return;
+
+    // Support No-Enter Bluetooth/USB-OTG barcode scanners: if cleaned input matches
+    // an exact product barcode (handles spaces, AIM prefix, GS1-128, UPC-A/EAN-13),
+    // auto-add to bill after a brief 180ms settle pause.
+    final exactMatch = _products
+        .where((p) => matchesBarcode(asString(p['barcode']), cleaned))
+        .firstOrNull;
+    if (exactMatch == null) return;
+
+    _autoScanTimer = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted) return;
+      _quickAddByScanOrEnter(raw, allowSinglePartial: false);
+    });
+  }
+
+  void _quickAddByScanOrEnter(String rawQuery, {bool allowSinglePartial = true}) {
+    _autoScanTimer?.cancel();
+    final cleaned = cleanBarcode(rawQuery);
+    if (cleaned.isEmpty) return;
+
+    final now = DateTime.now();
+    // Guard against hardware scanner double-firing the exact same barcode within 450ms
+    if (_lastScannedCode == cleaned.toLowerCase() &&
+        _lastScannedAt != null &&
+        now.difference(_lastScannedAt!).inMilliseconds < 450) {
+      _searchCtrl.clear();
+      setState(() => _search = '');
+      return;
+    }
+
+    final q = cleaned.toLowerCase();
 
     Map<String, dynamic>? match = _products.where((p) {
-      final bc = asString(p['barcode']).trim().toLowerCase();
       final code = asString(p['product_code']).trim().toLowerCase();
-      return (bc.isNotEmpty && bc == q) || (code.isNotEmpty && code == q);
+      return matchesBarcode(asString(p['barcode']), cleaned) ||
+          (code.isNotEmpty && code == q);
     }).firstOrNull;
 
-    if (match == null) {
+    if (match == null && allowSinglePartial) {
+      final rawLower = rawQuery.trim().toLowerCase();
       final partial = _products.where((p) {
         return [
           asString(p['name']),
           asString(p['product_code']),
           asString(p['barcode']),
-        ].join(' ').toLowerCase().contains(q);
+        ].join(' ').toLowerCase().contains(rawLower);
       }).toList();
       if (partial.length == 1) {
         match = partial.first;
@@ -127,7 +169,9 @@ class PosTabState extends State<PosTab> {
     }
 
     if (match == null) {
-      showBeeSnack(context, 'No exact product found for "$rawQuery".', isError: true);
+      if (allowSinglePartial) {
+        showBeeSnack(context, 'No exact product found for "$cleaned".', isError: true);
+      }
       return;
     }
 
@@ -136,7 +180,10 @@ class PosTabState extends State<PosTab> {
       return;
     }
 
+    _lastScannedCode = q;
+    _lastScannedAt = now;
     _addToBill(match, subUnit: false);
+    HapticFeedback.lightImpact();
     _searchCtrl.clear();
     setState(() => _search = '');
     showBeeSnack(context, 'Added ${asString(match['name'])} to bill!');
@@ -157,7 +204,7 @@ class PosTabState extends State<PosTab> {
       title: 'Scan POS Bill Barcode',
     );
     if (!mounted || scanned == null || scanned.trim().isEmpty) return;
-    _billLookupCtrl.text = scanned.trim();
+    _billLookupCtrl.text = cleanBarcode(scanned);
     await _lookupBill();
   }
 
@@ -905,8 +952,8 @@ class PosTabState extends State<PosTab> {
                           child: TextField(
                             controller: _searchCtrl,
                             textInputAction: TextInputAction.search,
-                            onChanged: (v) => setState(() => _search = v),
-                            onSubmitted: _quickAddByScanOrEnter,
+                            onChanged: _onSearchChanged,
+                            onSubmitted: (v) => _quickAddByScanOrEnter(v),
                             decoration: InputDecoration(
                               hintText: 'Scan barcode, SHP code, or search (Enter to add)...',
                               prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -947,7 +994,18 @@ class PosTabState extends State<PosTab> {
                         Expanded(
                           child: TextField(
                             controller: _billLookupCtrl,
-                            onSubmitted: (_) => _lookupBill(),
+                            onChanged: (v) {
+                              final cleaned = cleanBarcode(v);
+                              if (RegExp(r'^POS-\d{6}-\d{4,}$', caseSensitive: false)
+                                  .hasMatch(cleaned)) {
+                                _billLookupCtrl.text = cleaned;
+                                _lookupBill();
+                              }
+                            },
+                            onSubmitted: (v) {
+                              _billLookupCtrl.text = cleanBarcode(v);
+                              _lookupBill();
+                            },
                             decoration: const InputDecoration(
                               hintText: 'Lookup Bill No (e.g. POS-261224-0001)',
                               prefixIcon: Icon(Icons.search_rounded, size: 20),

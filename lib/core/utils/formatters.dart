@@ -101,3 +101,82 @@ String humanizeStatus(String status) {
       return (bg: BeeColors.lightGrey, fg: BeeColors.navy);
   }
 }
+
+/// Cleans raw barcode/QR output from camera, Bluetooth, or USB-OTG scanners:
+/// strips spaces, tabs, CR/LF, control/GS1 bytes, AIM prefixes (]E0, ]C1, etc.),
+/// and extracts 13/14-digit GTIN from GS1-128 / GS1 DataMatrix codes.
+String cleanBarcode(String? raw) {
+  if (raw == null || raw.isEmpty) return '';
+
+  var value = raw.replaceAll(RegExp(r'[\x00-\x1F\x7F\uFEFF\u200B-\u200D]+'), '').trim();
+  if (value.isEmpty) return '';
+
+  if (RegExp(r'^\][A-Za-z][0-9A-Za-z]').hasMatch(value)) {
+    value = value.substring(3);
+  }
+
+  if (value.contains('|')) {
+    return value
+        .split('|')
+        .map((p) => p.replaceAll(RegExp(r'\s+'), '').trim())
+        .join('|');
+  }
+
+  final compact = value.replaceAll(RegExp(r'\s+'), '');
+  if (compact.isEmpty) return '';
+
+  final parenGs1 = RegExp(r'^\(01\)(\d{14})').firstMatch(compact);
+  if (parenGs1 != null) {
+    final gtin = parenGs1.group(1)!;
+    return gtin.startsWith('0') ? gtin.substring(1) : gtin;
+  }
+
+  if (compact.length > 16) {
+    final rawGs1 = RegExp(r'^01(\d{14})').firstMatch(compact);
+    if (rawGs1 != null) {
+      final gtin = rawGs1.group(1)!;
+      return gtin.startsWith('0') ? gtin.substring(1) : gtin;
+    }
+  }
+
+  return compact;
+}
+
+List<String> barcodeCandidates(String? raw) {
+  final cleaned = cleanBarcode(raw);
+  if (cleaned.isEmpty) return const [];
+
+  final set = <String>{cleaned, cleaned.toLowerCase()};
+
+  if (RegExp(r'^\d{8,14}$').hasMatch(cleaned)) {
+    if (cleaned.length == 12) {
+      set.add('0$cleaned');
+      set.add('00$cleaned');
+    } else if (cleaned.length == 13) {
+      set.add('0$cleaned');
+      if (cleaned.startsWith('0')) {
+        set.add(cleaned.substring(1));
+      }
+    } else if (cleaned.length == 14 && cleaned.startsWith('0')) {
+      final ean13 = cleaned.substring(1);
+      set.add(ean13);
+      if (ean13.startsWith('0')) {
+        set.add(ean13.substring(1));
+      }
+    }
+  }
+
+  return set.toList();
+}
+
+bool matchesBarcode(String? stored, String? scannedRaw) {
+  if (stored == null || stored.isEmpty || scannedRaw == null || scannedRaw.isEmpty) {
+    return false;
+  }
+  final storedSet = barcodeCandidates(stored).toSet();
+  if (storedSet.isEmpty) return false;
+  for (final c in barcodeCandidates(scannedRaw)) {
+    if (storedSet.contains(c)) return true;
+  }
+  return false;
+}
