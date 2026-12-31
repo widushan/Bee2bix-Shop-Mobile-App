@@ -73,6 +73,19 @@ class MyStockTabState extends State<MyStockTab> {
       text: asDouble(p['sub_unit_retail_price']) > 0 ? formatQty(asDouble(p['sub_unit_retail_price'])) : '',
     );
     bool allowSubUnit = asBool(p['allow_sub_unit_sale']);
+    bool allowPack = asBool(p['allow_pack_sale']);
+    final packNameCtrl = TextEditingController(
+      text: asString(p['pack_name']).isNotEmpty ? asString(p['pack_name']) : 'Box',
+    );
+    final packPerCtrl = TextEditingController(
+      text: asDouble(p['units_per_pack']) > 1 ? formatQty(asDouble(p['units_per_pack'])) : '30',
+    );
+    final packPriceCtrl = TextEditingController(
+      text: asDouble(p['pack_retail_price']) > 0 ? formatQty(asDouble(p['pack_retail_price'])) : '',
+    );
+    final packDiscCtrl = TextEditingController(
+      text: asDouble(p['pack_discount']) > 0 ? formatQty(asDouble(p['pack_discount'])) : '0',
+    );
     bool saving = false;
 
     showModalBottomSheet<void>(
@@ -186,7 +199,10 @@ class MyStockTabState extends State<MyStockTab> {
                     ),
                     activeTrackColor: BeeColors.navy,
                     value: allowSubUnit,
-                    onChanged: (v) => setModalState(() => allowSubUnit = v),
+                    onChanged: (v) => setModalState(() {
+                      allowSubUnit = v;
+                      if (v) allowPack = false;
+                    }),
                   ),
                   if (allowSubUnit) ...[
                     const SizedBox(height: 8),
@@ -215,6 +231,75 @@ class MyStockTabState extends State<MyStockTab> {
                       ],
                     ),
                   ],
+                  const SizedBox(height: 10),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Sell by Full Box / Pack at POS',
+                      style: BeeTypography.body(size: 13.5, weight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      'e.g. Sell Refined Camphor per Unit OR full Box (30 units)',
+                      style: BeeTypography.body(size: 11.5, color: BeeColors.textSecondary),
+                    ),
+                    activeTrackColor: BeeColors.honeyDark,
+                    value: allowPack,
+                    onChanged: (v) => setModalState(() {
+                      allowPack = v;
+                      if (v) {
+                        allowSubUnit = false;
+                        if (baseUnitCtrl.text.trim().isEmpty ||
+                            baseUnitCtrl.text.trim().toLowerCase() ==
+                                packNameCtrl.text.trim().toLowerCase()) {
+                          baseUnitCtrl.text = 'Unit';
+                        }
+                      }
+                    }),
+                  ),
+                  if (allowPack) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: packNameCtrl,
+                            decoration: const InputDecoration(labelText: 'Pack Name (e.g. Box, Case)'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: packPerCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(labelText: 'Units per Pack'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: packPriceCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(
+                              labelText: 'Price / Pack (LKR)',
+                              hintText: 'Auto (Unit × Qty)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: packDiscCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(labelText: 'Discount / Pack (LKR)'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
@@ -238,6 +323,13 @@ class MyStockTabState extends State<MyStockTab> {
                                     'sub_unit_name': subNameCtrl.text.trim(),
                                     'sub_units_per_unit': double.tryParse(subPerCtrl.text) ?? 1,
                                     'sub_unit_retail_price': double.tryParse(subPriceCtrl.text) ?? 0,
+                                  },
+                                  'allow_pack_sale': allowPack,
+                                  if (allowPack) ...{
+                                    'pack_name': packNameCtrl.text.trim(),
+                                    'units_per_pack': double.tryParse(packPerCtrl.text) ?? 1,
+                                    'pack_retail_price': double.tryParse(packPriceCtrl.text) ?? 0,
+                                    'pack_discount': double.tryParse(packDiscCtrl.text) ?? 0,
                                   },
                                 };
                                 final res = await Bee2BixApi.instance.updateStockProduct(asInt(p['id']), payload);

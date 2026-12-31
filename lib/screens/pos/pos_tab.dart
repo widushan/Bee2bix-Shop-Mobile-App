@@ -15,6 +15,7 @@ class _PosCartLine {
   _PosCartLine({
     required this.product,
     required this.soldAsSubUnit,
+    this.soldAsPack = false,
     required this.quantity,
     required this.unitPrice,
     required this.discountPerUnit,
@@ -22,19 +23,22 @@ class _PosCartLine {
 
   final Map<String, dynamic> product;
   final bool soldAsSubUnit;
+  final bool soldAsPack;
   double quantity;
   double unitPrice;
   double discountPerUnit;
 
-  String get key => '${asInt(product['id'])}_${soldAsSubUnit ? 'sub' : 'base'}';
-  String get unitLabel => soldAsSubUnit
-      ? asString(product['sub_unit_name'], 'Sub')
-      : asString(product['base_unit_label'], 'Unit');
+  String get key => '${asInt(product['id'])}_${soldAsPack ? 'pack' : (soldAsSubUnit ? 'sub' : 'base')}';
+  String get unitLabel => soldAsPack
+      ? asString(product['pack_name'], 'Box')
+      : (soldAsSubUnit
+          ? asString(product['sub_unit_name'], 'Sub')
+          : asString(product['base_unit_label'], 'Unit'));
 
   String get _unitLower => unitLabel.trim().toLowerCase();
-  bool get isKgUnit => !soldAsSubUnit && _unitLower == 'kg';
+  bool get isKgUnit => !soldAsSubUnit && !soldAsPack && _unitLower == 'kg';
   bool get isLitreUnit =>
-      !soldAsSubUnit && (_unitLower == 'l' || _unitLower == 'ltr' || _unitLower == 'litre');
+      !soldAsSubUnit && !soldAsPack && (_unitLower == 'l' || _unitLower == 'ltr' || _unitLower == 'litre');
   bool get isFractionalUnit => isKgUnit || isLitreUnit;
   double get stepSize => isFractionalUnit ? 0.25 : 1.0;
   double get minQty => isFractionalUnit ? 0.05 : 1.0;
@@ -237,9 +241,13 @@ class PosTabState extends State<PosTab> {
     }
   }
 
-  void _addToBill(Map<String, dynamic> product, {required bool subUnit}) {
+  void _addToBill(
+    Map<String, dynamic> product, {
+    required bool subUnit,
+    bool packSale = false,
+  }) {
     final pid = asInt(product['id']);
-    final key = '${pid}_${subUnit ? 'sub' : 'base'}';
+    final key = '${pid}_${packSale ? 'pack' : (subUnit ? 'sub' : 'base')}';
     final existing = _billLines[key];
 
     if (existing != null) {
@@ -247,17 +255,27 @@ class PosTabState extends State<PosTab> {
       return;
     }
 
-    final price = subUnit
-        ? asDouble(product['sub_unit_retail_price'])
-        : asDouble(product['retail_price']);
-    final disc = subUnit
-        ? asDouble(product['sub_unit_discount'])
-        : asDouble(product['discount_per_item']);
+    final basePrice = asDouble(product['retail_price']) > 0
+        ? asDouble(product['retail_price'])
+        : asDouble(product['last_buying_cost']);
+    final packUnits = asDouble(product['units_per_pack'], 1) > 1
+        ? asDouble(product['units_per_pack'], 1)
+        : 1.0;
+
+    final price = packSale
+        ? (asDouble(product['pack_retail_price']) > 0
+            ? asDouble(product['pack_retail_price'])
+            : double.parse((basePrice * packUnits).toStringAsFixed(2)))
+        : (subUnit ? asDouble(product['sub_unit_retail_price']) : basePrice);
+    final disc = packSale
+        ? asDouble(product['pack_discount'])
+        : (subUnit ? asDouble(product['sub_unit_discount']) : asDouble(product['discount_per_item']));
 
     setState(() {
       _billLines[key] = _PosCartLine(
         product: product,
-        soldAsSubUnit: subUnit,
+        soldAsSubUnit: subUnit && !packSale,
+        soldAsPack: packSale,
         quantity: 1,
         unitPrice: price,
         discountPerUnit: disc,
@@ -789,6 +807,7 @@ class PosTabState extends State<PosTab> {
                                       .map((l) => {
                                             'shop_product_id': asInt(l.product['id']),
                                             'sold_as_sub_unit': l.soldAsSubUnit,
+                                            'sold_as_pack': l.soldAsPack,
                                             'quantity': l.quantity,
                                             'unit_price': l.unitPrice,
                                             'discount_amount': l.lineDiscount,
@@ -1074,16 +1093,32 @@ class PosTabState extends State<PosTab> {
                                 final stock = asDouble(p['stock_quantity']);
                                 final allowSub = asBool(p['allow_sub_unit_sale']) &&
                                     asString(p['sub_unit_name']).isNotEmpty;
+                                final allowPack = !allowSub &&
+                                    asBool(p['allow_pack_sale']) &&
+                                    asString(p['pack_name']).isNotEmpty &&
+                                    asDouble(p['units_per_pack']) > 1;
+                                final dualOption = allowSub || allowPack;
                                 final baseLabel = asString(p['base_unit_label'], 'Unit');
                                 final subLabel = asString(p['sub_unit_name'], 'Sub');
+                                final packLabel = asString(p['pack_name'], 'Box');
+                                final packUnits = asDouble(p['units_per_pack'], 1);
+                                final basePrice = asDouble(p['retail_price']) > 0
+                                    ? asDouble(p['retail_price'])
+                                    : asDouble(p['last_buying_cost']);
+                                final packPrice = asDouble(p['pack_retail_price']) > 0
+                                    ? asDouble(p['pack_retail_price'])
+                                    : basePrice * packUnits;
+                                final canSellPack = stock + 0.0005 >= packUnits;
                                 final discPerItem = asDouble(p['discount_per_item']);
                                 final inBillBase = _billLines['${pid}_base'];
                                 final inBillSub = _billLines['${pid}_sub'];
-                                final isInBill = inBillBase != null || inBillSub != null;
+                                final inBillPack = _billLines['${pid}_pack'];
+                                final isInBill =
+                                    inBillBase != null || inBillSub != null || inBillPack != null;
                                 final baseLower = baseLabel.trim().toLowerCase();
                                 final isBulkUnit = baseLower == 'kg' || baseLower == 'l' || baseLower == 'ltr' || baseLower == 'litre';
                                 final breakdown = asString(p['stock_breakdown']);
-                                final stockBadgeText = allowSub && breakdown.isNotEmpty
+                                final stockBadgeText = dualOption && breakdown.isNotEmpty
                                     ? breakdown
                                     : (isBulkUnit
                                         ? '${formatQty(stock)} $baseLabel'
@@ -1188,6 +1223,17 @@ class PosTabState extends State<PosTab> {
                                             weight: FontWeight.w600,
                                             color: BeeColors.sky,
                                           ),
+                                        )
+                                      else if (allowPack)
+                                        Text(
+                                          '${formatLkr(packPrice)} / $packLabel (${formatQty(packUnits)})',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: BeeTypography.body(
+                                            size: 10.5,
+                                            weight: FontWeight.w600,
+                                            color: BeeColors.amber,
+                                          ),
                                         ),
                                       const SizedBox(height: 8),
                                       Row(
@@ -1209,7 +1255,7 @@ class PosTabState extends State<PosTab> {
                                                   textStyle: BeeTypography.heading(size: 12.5),
                                                 ),
                                                 child: Text(
-                                                  allowSub
+                                                  dualOption
                                                       ? '+ $baseLabel'
                                                       : (inBillBase != null
                                                           ? '+ Add (${formatQty(inBillBase.quantity)})'
@@ -1240,6 +1286,36 @@ class PosTabState extends State<PosTab> {
                                                   ),
                                                   child: Text(
                                                     '+ $subLabel',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ] else if (allowPack) ...[
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: SizedBox(
+                                                height: 38,
+                                                child: ElevatedButton(
+                                                  onPressed: canSellPack
+                                                      ? () => _addToBill(
+                                                            p,
+                                                            subUnit: false,
+                                                            packSale: true,
+                                                          )
+                                                      : null,
+                                                  style: ElevatedButton.styleFrom(
+                                                    backgroundColor: BeeColors.honey,
+                                                    foregroundColor: BeeColors.navyDark,
+                                                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius: BorderRadius.circular(11),
+                                                    ),
+                                                    textStyle: BeeTypography.heading(size: 12),
+                                                  ),
+                                                  child: Text(
+                                                    '+ $packLabel',
                                                     maxLines: 1,
                                                     overflow: TextOverflow.ellipsis,
                                                   ),
