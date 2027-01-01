@@ -11,6 +11,7 @@ class DashboardTab extends StatefulWidget {
     super.key,
     required this.onOpenDistributorCatalog,
     required this.onSwitchTab,
+    required this.onInspectExpiringStock,
     required this.onOpenOrders,
     required this.onOpenPayments,
     required this.onOpenAccounts,
@@ -21,6 +22,7 @@ class DashboardTab extends StatefulWidget {
 
   final void Function(int distributorId) onOpenDistributorCatalog;
   final void Function(int tabIndex) onSwitchTab;
+  final VoidCallback onInspectExpiringStock;
   final VoidCallback onOpenOrders;
   final VoidCallback onOpenPayments;
   final VoidCallback onOpenAccounts;
@@ -109,6 +111,7 @@ class DashboardTabState extends State<DashboardTab> {
     final summary = asMap(_data['summary']);
     final distributors = asMapList(_data['distributors']);
     final deliveriesToday = asMapList(_data['deliveries_today']);
+    final expiryAlerts = asMap(_data['expiry_alerts']);
     final posTrend = asMapList(_data['pos_7day_trend']);
     final recentOrders = asMapList(_data['recent_orders']);
     final watchlist = asMapList(_data['stock_watchlist']);
@@ -127,6 +130,15 @@ class DashboardTabState extends State<DashboardTab> {
               deliveries: deliveriesToday,
               onMarkReceived: _confirmReceived,
               onViewOrders: widget.onOpenOrders,
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // Shelf Stock Expiry Alert Banner (<= 2 Months)
+          if (asInt(expiryAlerts['total_alert_count']) > 0) ...[
+            _ShelfExpiryAlertCard(
+              expiryAlerts: expiryAlerts,
+              onInspectExpiring: widget.onInspectExpiringStock,
             ),
             const SizedBox(height: 16),
           ],
@@ -940,6 +952,201 @@ class _Pos7DayTrendCardState extends State<_Pos7DayTrendCard> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ShelfExpiryAlertCard extends StatelessWidget {
+  const _ShelfExpiryAlertCard({
+    required this.expiryAlerts,
+    required this.onInspectExpiring,
+  });
+
+  final Map<String, dynamic> expiryAlerts;
+  final VoidCallback onInspectExpiring;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = asInt(expiryAlerts['total_alert_count']);
+    final critical = asInt(expiryAlerts['critical_count']);
+    final expired = asInt(expiryAlerts['expired_count']);
+    final w1 = asInt(expiryAlerts['within_1_week']);
+    final w2 = asInt(expiryAlerts['within_2_weeks']);
+    final m1 = asInt(expiryAlerts['within_1_month']);
+    final m2 = asInt(expiryAlerts['within_2_months']);
+    final atRisk = asDouble(expiryAlerts['at_risk_value']);
+    final urgent = asMapList(expiryAlerts['urgent_batches']);
+    final isCrit = critical > 0;
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isCrit
+              ? const [BeeColors.navyDark, Color(0xFF4C1427)]
+              : const [BeeColors.navyDark, BeeColors.navyLight],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isCrit ? BeeColors.rose : BeeColors.honey,
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: BeeColors.navy.withValues(alpha: 0.16),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isCrit ? BeeColors.rose : BeeColors.honey,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 13,
+                      color: isCrit ? Colors.white : BeeColors.navyDark,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'SHELF EXPIRY ALERT',
+                      style: BeeTypography.heading(
+                        size: 10,
+                        color: isCrit ? Colors.white : BeeColors.navyDark,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '$total batch${total == 1 ? '' : 'es'} • ${formatLkr(atRisk, compact: true)}',
+                style: BeeTypography.heading(size: 11.5, color: BeeColors.honey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (expired > 0) _tierPill('Expired: $expired', const Color(0xFFFDA4AF)),
+              if (w1 > 0) _tierPill('≤ 1 Week: $w1', const Color(0xFFFDA4AF)),
+              if (w2 > 0) _tierPill('≤ 2 Weeks: $w2', const Color(0xFFFDBA74)),
+              if (m1 > 0) _tierPill('≤ 1 Month: $m1', BeeColors.honey),
+              if (m2 > 0) _tierPill('≤ 2 Months: $m2', const Color(0xFF7DD3FC)),
+            ],
+          ),
+          if (urgent.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            ...urgent.take(3).map((b) {
+              final bucket = asString(b['bucket']);
+              final accent = (bucket == 'expired' || bucket == '1_week')
+                  ? const Color(0xFFFDA4AF)
+                  : bucket == '2_weeks'
+                      ? const Color(0xFFFDBA74)
+                      : BeeColors.honey;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            asString(b['product_name']),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: BeeTypography.heading(size: 12.5, color: Colors.white),
+                          ),
+                          Text(
+                            '${asString(b['order_number'])} • Qty: ${formatQty(asDouble(b['remaining_quantity']))}',
+                            style: BeeTypography.body(
+                              size: 10.5,
+                              color: BeeColors.lightGrey.withValues(alpha: 0.85),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          asString(b['expiry_date']),
+                          style: BeeTypography.heading(size: 11.5, color: accent),
+                        ),
+                        Text(
+                          asString(b['short_label']),
+                          style: BeeTypography.body(
+                            size: 10,
+                            weight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: onInspectExpiring,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: BeeColors.honey,
+                foregroundColor: BeeColors.navyDark,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.inventory_2_rounded, size: 17),
+              label: Text(
+                'Inspect Expiring Stock',
+                style: BeeTypography.heading(size: 12.5, color: BeeColors.navyDark),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tierPill(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.65)),
+      ),
+      child: Text(
+        text,
+        style: BeeTypography.heading(size: 10.5, color: color),
       ),
     );
   }

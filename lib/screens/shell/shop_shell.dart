@@ -329,7 +329,17 @@ class _ShopShellState extends State<ShopShell> {
               DashboardTab(
                 key: _dashboardKey,
                 onOpenDistributorCatalog: _openDistributorCatalog,
-                onSwitchTab: (idx) => setState(() => _tabIndex = idx),
+                onSwitchTab: (idx) {
+                  if (idx == 2) {
+                    _stockKey.currentState?.setFilter('all');
+                  }
+                  setState(() => _tabIndex = idx);
+                },
+                onInspectExpiringStock: () {
+                  setState(() => _tabIndex = 2);
+                  _stockKey.currentState?.setFilter('expiring');
+                  _stockKey.currentState?.refresh();
+                },
                 onOpenOrders: _openOrdersScreen,
                 onOpenPayments: _openPaymentsScreen,
                 onOpenAccounts: _openAccountsScreen,

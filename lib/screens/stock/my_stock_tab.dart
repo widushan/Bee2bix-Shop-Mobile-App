@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/bee2bix_api.dart';
 import '../../core/theme/bee2bix_theme.dart';
 import '../../core/utils/formatters.dart';
+import '../../widgets/barcode_scanner_sheet.dart';
 import '../../widgets/bee2bix_widgets.dart';
 
 class MyStockTab extends StatefulWidget {
@@ -23,13 +24,75 @@ class MyStockTabState extends State<MyStockTab> {
   Map<String, dynamic> _summary = {};
   List<Map<String, dynamic>> _products = [];
 
+  final _searchCtrl = TextEditingController();
   String _search = '';
-  String _filter = 'all'; // all, low, multi, no_barcode
+  String _filter = 'all'; // all, expiring, low, multi, no_barcode
+
+  void setFilter(String nextFilter) {
+    if (!mounted) return;
+    setState(() => _filter = nextFilter);
+  }
 
   @override
   void initState() {
     super.initState();
     refresh();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _scanBarcodeToSearch() async {
+    final code = await openCameraBarcodeScanner(
+      context,
+      title: 'Scan Stock Barcode',
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    final cleaned = cleanBarcode(code);
+    _searchCtrl.text = cleaned;
+    setState(() {
+      _search = cleaned;
+      _filter = 'all';
+    });
+  }
+
+  Color _expiryBgColor(String bucket) {
+    switch (bucket) {
+      case 'expired':
+      case '1_week':
+        return BeeColors.roseSoft;
+      case '2_weeks':
+        return const Color(0xFFFFEDD5);
+      case '1_month':
+        return BeeColors.amberSoft;
+      case '2_months':
+        return BeeColors.skySoft;
+      case 'safe':
+        return BeeColors.emeraldSoft;
+      default:
+        return BeeColors.lightGrey;
+    }
+  }
+
+  Color _expiryFgColor(String bucket) {
+    switch (bucket) {
+      case 'expired':
+      case '1_week':
+        return BeeColors.rose;
+      case '2_weeks':
+        return const Color(0xFFC2410C);
+      case '1_month':
+        return BeeColors.amber;
+      case '2_months':
+        return BeeColors.sky;
+      case 'safe':
+        return BeeColors.emerald;
+      default:
+        return BeeColors.textSecondary;
+    }
   }
 
   Future<void> refresh() async {
@@ -568,36 +631,118 @@ class MyStockTabState extends State<MyStockTab> {
             if (batches.isEmpty)
               Text('No batches recorded.', style: BeeTypography.body(size: 12.5, color: BeeColors.textMuted))
             else
-              ...batches.map((b) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: BeeCard(
-                      padding: const EdgeInsets.all(12),
-                      color: BeeColors.surface,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${asString(b['order_number'])} • ${asString(b['distributor_name'])}',
-                                  style: BeeTypography.body(size: 12.5, weight: FontWeight.w600),
-                                ),
-                                Text(
-                                  'Received: ${asString(b['received_date'])} • Cost: ${formatLkr(asDouble(b['unit_cost']))}',
-                                  style: BeeTypography.body(size: 11.5, color: BeeColors.textSecondary),
-                                ),
-                              ],
+              ...batches.map((b) {
+                final expDate = asString(b['expiry_date']);
+                final expIso = asString(b['expiry_date_iso']);
+                final expBucket = asString(b['expiry_bucket'], 'none');
+                final expLabel = asString(b['expiry_label']);
+                final remQty = asDouble(b['remaining_quantity']);
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: BeeCard(
+                    padding: const EdgeInsets.all(12),
+                    color: BeeColors.surface,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${asString(b['order_number'])} • ${asString(b['distributor_name'])}',
+                                    style: BeeTypography.body(size: 12.5, weight: FontWeight.w600),
+                                  ),
+                                  Text(
+                                    'Received: ${asString(b['received_date'])} • Cost: ${formatLkr(asDouble(b['unit_cost']))}',
+                                    style: BeeTypography.body(size: 11.5, color: BeeColors.textSecondary),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          Text(
-                            '${formatQty(asDouble(b['remaining_quantity']))} / ${formatQty(asDouble(b['received_quantity']))}',
-                            style: BeeTypography.heading(size: 13.5, color: BeeColors.emerald),
-                          ),
-                        ],
-                      ),
+                            Text(
+                              '${formatQty(remQty)} / ${formatQty(asDouble(b['received_quantity']))}',
+                              style: BeeTypography.heading(size: 13.5, color: BeeColors.emerald),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: _expiryBgColor(expBucket),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.schedule_rounded,
+                                    size: 12,
+                                    color: _expiryFgColor(expBucket),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    expDate.isNotEmpty
+                                        ? 'Exp: $expDate${remQty > 0 && expLabel.isNotEmpty ? ' • $expLabel' : ''}'
+                                        : 'No Expiry Set',
+                                    style: BeeTypography.body(
+                                      size: 10.5,
+                                      weight: FontWeight.w700,
+                                      color: _expiryFgColor(expBucket),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            TextButton.icon(
+                              onPressed: () async {
+                                final initial = DateTime.tryParse(expIso) ??
+                                    DateTime.now().add(const Duration(days: 60));
+                                final picked = await showDatePicker(
+                                  context: ctx,
+                                  initialDate: initial,
+                                  firstDate: DateTime(2024),
+                                  lastDate: DateTime(2035),
+                                );
+                                if (picked == null) return;
+                                final iso =
+                                    '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                                try {
+                                  await Bee2BixApi.instance.updateStockBatchExpiry(asInt(b['id']), iso);
+                                  if (!mounted || !ctx.mounted) return;
+                                  Navigator.pop(ctx);
+                                  showBeeSnack(context, 'Batch expiry updated to $iso');
+                                  refresh();
+                                } catch (e) {
+                                  if (!mounted) return;
+                                  showBeeSnack(context, e.toString(), isError: true);
+                                }
+                              },
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              icon: const Icon(Icons.edit_calendar_rounded, size: 14, color: BeeColors.navy),
+                              label: Text(
+                                expDate.isNotEmpty ? 'Edit' : 'Set Expiry',
+                                style: BeeTypography.heading(size: 11, color: BeeColors.navy),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  )),
+                  ),
+                );
+              }),
             const SizedBox(height: 16),
             Text('Recent Movements (${movements.length})', style: BeeTypography.heading(size: 14.5)),
             const SizedBox(height: 8),
@@ -639,11 +784,16 @@ class MyStockTabState extends State<MyStockTab> {
     }
 
     final filtered = _products.where((p) {
+      if (_filter == 'expiring' && !asBool(p['is_expiring_soon'])) return false;
       if (_filter == 'low' && !asBool(p['is_low_stock'])) return false;
       if (_filter == 'multi' && asMapList(p['linked_distributors']).length < 2) return false;
       if (_filter == 'no_barcode' && asString(p['barcode']).trim().isNotEmpty) return false;
       if (_search.trim().isNotEmpty) {
         final q = _search.trim().toLowerCase();
+        final cleanedQ = cleanBarcode(_search);
+        if (cleanedQ.length >= 4 && matchesBarcode(asString(p['barcode']), cleanedQ)) {
+          return true;
+        }
         final text = [
           asString(p['name']),
           asString(p['product_code']),
@@ -684,14 +834,45 @@ class MyStockTabState extends State<MyStockTab> {
           ),
           const SizedBox(height: 12),
 
-          // Search + Filters
-          TextField(
-            onChanged: (v) => setState(() => _search = v),
-            decoration: const InputDecoration(
-              hintText: 'Search product name, SHP code, barcode...',
-              prefixIcon: Icon(Icons.search_rounded, size: 20),
-              isDense: true,
-            ),
+          // Search + Camera Scan + Filters
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _search = v),
+                  decoration: InputDecoration(
+                    hintText: 'Search product name, SHP code, barcode...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _search.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _search = '');
+                            },
+                          )
+                        : null,
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 46,
+                width: 46,
+                child: IconButton(
+                  tooltip: 'Scan Product Barcode',
+                  onPressed: _scanBarcodeToSearch,
+                  style: IconButton.styleFrom(
+                    backgroundColor: BeeColors.navy,
+                    foregroundColor: BeeColors.honey,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 21),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           SizedBox(
@@ -700,6 +881,11 @@ class MyStockTabState extends State<MyStockTab> {
               scrollDirection: Axis.horizontal,
               children: [
                 _FilterPill('All', _filter == 'all', () => setState(() => _filter = 'all')),
+                _FilterPill(
+                  'Expiring Soon (${asInt(_summary['expiring_soon_count'])})',
+                  _filter == 'expiring',
+                  () => setState(() => _filter = 'expiring'),
+                ),
                 _FilterPill('Low Stock', _filter == 'low', () => setState(() => _filter = 'low')),
                 _FilterPill('Multi-Distributor', _filter == 'multi', () => setState(() => _filter = 'multi')),
                 _FilterPill('No Barcode', _filter == 'no_barcode', () => setState(() => _filter = 'no_barcode')),
@@ -764,6 +950,22 @@ class MyStockTabState extends State<MyStockTab> {
                                       Text(
                                         asString(p['barcode']),
                                         style: BeeTypography.body(size: 11, color: BeeColors.textMuted),
+                                      ),
+                                    if (asString(p['nearest_expiry_date']).isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: _expiryBgColor(asString(p['nearest_expiry_bucket'], 'safe')),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          'Exp: ${asString(p['nearest_expiry_date'])}${asBool(p['is_expiring_soon']) ? ' • ${asString(p['nearest_expiry_label'])}' : ''}',
+                                          style: BeeTypography.body(
+                                            size: 10,
+                                            weight: FontWeight.w700,
+                                            color: _expiryFgColor(asString(p['nearest_expiry_bucket'], 'safe')),
+                                          ),
+                                        ),
                                       ),
                                   ],
                                 ),

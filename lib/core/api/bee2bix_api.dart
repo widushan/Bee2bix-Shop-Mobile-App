@@ -368,6 +368,14 @@ class Bee2BixApi {
   ) =>
       _request('PATCH', '/shop/stock/$shopProductId', body: payload);
 
+  Future<Map<String, dynamic>> updateStockBatchExpiry(
+    int batchId,
+    String? expiryDateIso,
+  ) =>
+      _request('PATCH', '/shop/stock/batches/$batchId/expiry', body: {
+        'expiry_date': expiryDateIso,
+      });
+
   Future<Map<String, dynamic>> recordStockMovement(
     int shopProductId, {
     required String type,
